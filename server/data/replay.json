@@ -1,0 +1,226 @@
+{
+  "generatedAt": "2026-12-15T18:47:25.801Z",
+  "window": {
+    "start": "2026-09-18T00:00:00.000Z",
+    "end": "2026-12-15T18:47:25.801Z",
+    "days": 89
+  },
+  "method": [
+    "Live theses (status active and emerging) with 6 to 50 backers, each read with backerLimit=50 so the backer list is complete.",
+    "For each thesis, each backer's positions on the thesis asset and side are rebuilt from /events (open, close) and /positions/open. A close with no open means the position was held from before the window; an open position means it was never closed.",
+    "For each window W in 24, 72 and 168 hours, start times step by W through the window. At each start, the holders are the backers holding the thesis side. Starts with fewer than 6 holders are skipped.",
+    "For K = ceil(share x N) with share 1/4, 1/3 and 1/2, a start counts as yes when at least K of those holders no longer hold the thesis side W hours later, using the same outcome function as the proposer."
+  ],
+  "theses": {
+    "considered": 54,
+    "used": 54,
+    "rebuildChecked": 54,
+    "rebuildMatched": 54,
+    "anomalies": 0
+  },
+  "rows": [
+    {
+      "windowHours": 24,
+      "share": "1/4",
+      "yes": 2,
+      "sample": 2321,
+      "yesPct": 0.1,
+      "usable": true
+    },
+    {
+      "windowHours": 24,
+      "share": "1/3",
+      "yes": 0,
+      "sample": 2321,
+      "yesPct": 0,
+      "usable": true
+    },
+    {
+      "windowHours": 24,
+      "share": "1/2",
+      "yes": 0,
+      "sample": 2321,
+      "yesPct": 0,
+      "usable": true
+    },
+    {
+      "windowHours": 72,
+      "share": "1/4",
+      "yes": 8,
+      "sample": 767,
+      "yesPct": 1,
+      "usable": true
+    },
+    {
+      "windowHours": 72,
+      "share": "1/3",
+      "yes": 0,
+      "sample": 767,
+      "yesPct": 0,
+      "usable": true
+    },
+    {
+      "windowHours": 72,
+      "share": "1/2",
+      "yes": 0,
+      "sample": 767,
+      "yesPct": 0,
+      "usable": true
+    },
+    {
+      "windowHours": 168,
+      "share": "1/4",
+      "yes": 16,
+      "sample": 319,
+      "yesPct": 5,
+      "usable": true
+    },
+    {
+      "windowHours": 168,
+      "share": "1/3",
+      "yes": 6,
+      "sample": 319,
+      "yesPct": 1.9,
+      "usable": true
+    },
+    {
+      "windowHours": 168,
+      "share": "1/2",
+      "yes": 0,
+      "sample": 319,
+      "yesPct": 0,
+      "usable": true
+    }
+  ],
+  "alternatives": {
+    "question": "Will at least K (fixed 1, 2 or 3) of the holders close within W hours? Not used by the opener.",
+    "rows": [
+      {
+        "windowHours": 24,
+        "k": "1",
+        "yes": 243,
+        "sample": 2321,
+        "yesPct": 10.5,
+        "usable": true
+      },
+      {
+        "windowHours": 24,
+        "k": "2",
+        "yes": 10,
+        "sample": 2321,
+        "yesPct": 0.4,
+        "usable": true
+      },
+      {
+        "windowHours": 24,
+        "k": "3",
+        "yes": 0,
+        "sample": 2321,
+        "yesPct": 0,
+        "usable": true
+      },
+      {
+        "windowHours": 72,
+        "k": "1",
+        "yes": 205,
+        "sample": 767,
+        "yesPct": 26.7,
+        "usable": true
+      },
+      {
+        "windowHours": 72,
+        "k": "2",
+        "yes": 36,
+        "sample": 767,
+        "yesPct": 4.7,
+        "usable": true
+      },
+      {
+        "windowHours": 72,
+        "k": "3",
+        "yes": 0,
+        "sample": 767,
+        "yesPct": 0,
+        "usable": true
+      },
+      {
+        "windowHours": 168,
+        "k": "1",
+        "yes": 152,
+        "sample": 319,
+        "yesPct": 47.6,
+        "usable": true
+      },
+      {
+        "windowHours": 168,
+        "k": "2",
+        "yes": 52,
+        "sample": 319,
+        "yesPct": 16.3,
+        "usable": true
+      },
+      {
+        "windowHours": 168,
+        "k": "3",
+        "yes": 15,
+        "sample": 319,
+        "yesPct": 4.7,
+        "usable": true
+      },
+      {
+        "windowHours": 336,
+        "k": "1",
+        "yes": 107,
+        "sample": 160,
+        "yesPct": 66.9,
+        "usable": true
+      },
+      {
+        "windowHours": 336,
+        "k": "2",
+        "yes": 56,
+        "sample": 160,
+        "yesPct": 35,
+        "usable": true
+      },
+      {
+        "windowHours": 336,
+        "k": "3",
+        "yes": 23,
+        "sample": 160,
+        "yesPct": 14.4,
+        "usable": true
+      },
+      {
+        "windowHours": 720,
+        "k": "1",
+        "yes": 44,
+        "sample": 53,
+        "yesPct": 83,
+        "usable": true
+      },
+      {
+        "windowHours": 720,
+        "k": "2",
+        "yes": 34,
+        "sample": 53,
+        "yesPct": 64.2,
+        "usable": true
+      },
+      {
+        "windowHours": 720,
+        "k": "3",
+        "yes": 23,
+        "sample": 53,
+        "yesPct": 43.4,
+        "usable": true
+      }
+    ]
+  },
+  "notes": [
+    "Rows with a sample under 20 are marked usable: false and are never used.",
+    "No (K, W) pair has a usable rate between 30% and 70%, so the opener opens no Backers markets.",
+    "Holders are counted among today's backers only, so traders who stopped backing before today are not in the history."
+  ],
+  "requests": 0
+}
