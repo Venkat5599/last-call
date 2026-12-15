@@ -1,6 +1,6 @@
 # Settlement rules
 
-> Status: design only.
+> Status: these are the original rules. The code follows [BUILD.md](BUILD.md), which differs in two places: the Backers question is "at least K of the N opening holders close within W hours", with K and W chosen from the replay, and there are no webhooks yet (Reason markets are checked on the proposer's schedule). The proposal, challenge and payout rules below are built. Proposal and payout are checked end to end on a local chain; challenges are covered by the contract and server tests. See [TESTING.md](TESTING.md).
 
 Every rule is fixed when the market opens, before the first stake.
 

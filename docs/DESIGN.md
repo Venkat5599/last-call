@@ -1,6 +1,6 @@
 # Design
 
-> Status: design only. Nothing here is built.
+> Status: built. This is the original design; [BUILD.md](BUILD.md) is the interface the code follows, and the README's live status table says what is verified.
 
 ## Parts
 
