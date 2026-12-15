@@ -121,7 +121,7 @@ You need [Foundry](https://getfoundry.sh) (`anvil`, `cast`, `forge`), Node 22 or
 
 ```sh
 make -C contracts wallets   # once: creates the four role wallets in contracts/.env (gitignored)
-cp server/.env.example server/.env.local   # then put your Centaur key in it
+cp -n server/.env.example server/.env.local   # then put your Centaur key in it
 make dev
 ```
 
