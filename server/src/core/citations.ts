@@ -14,8 +14,11 @@ export function isXLink(url: string): boolean {
   return BLOCKED.some((h) => host === h || host.endsWith("." + h));
 }
 
-export function filterCitations(c: Citation[] | null | undefined): Citation[] {
-  return (c ?? []).filter((x) => x && typeof x.url === "string" && !isXLink(x.url));
+/** Drop X citations; Centaur may send publishedOn as null, the API always sends a string. */
+export function filterCitations(c: Citation[] | null | undefined): { title: string; url: string; publishedOn: string }[] {
+  return (c ?? [])
+    .filter((x) => x && typeof x.url === "string" && !isXLink(x.url))
+    .map((x) => ({ title: x.title ?? "", url: x.url, publishedOn: x.publishedOn ?? "" }));
 }
 
 /** Remove X links that appear inside free text. */

@@ -32,7 +32,7 @@ export type Backer = {
   reasons: unknown[];
 };
 
-export type Citation = { title: string; url: string; publishedOn: string };
+export type Citation = { title: string; url: string; publishedOn: string | null };
 
 export type ThesisDetail = {
   requestedId: number;
