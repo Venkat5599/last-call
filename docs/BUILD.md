@@ -89,6 +89,9 @@ Additions in the built contract (nothing above was renamed):
 - While paused, `openMarket` and `propose` revert too, so a pause cannot be cut short by a proposal. Claims, refunds, challenges and `resolveChallenge` still work.
 - If the winning pool is 0 the market goes to `Refunding`. `Outcome.Invalid` settles with status `Settled` and stakers use `refund`.
 - Errors are custom errors (see `contracts/abi/LastCall.json`).
+- Timeout escape (added after the audit, additive only): `function expire(uint256 marketId) external;` anyone, also works while paused. `RESOLVE_TIMEOUT = 7 days`. A market still `Open` (no proposal) at `closesAt + RESOLVE_TIMEOUT`, or still `Challenged` at `challengeEndsAt + RESOLVE_TIMEOUT`, moves to `Refunding` and emits `Expired(id)`; a challenger gets the bond back with no reward. `refund` does this on its own, so stakers can just call `refund`. From those times on, `propose` and `resolveChallenge` revert `TooLate()`. `expire` on anything else reverts `NotExpirable()`.
+- `postEstimate` reverts `MarketClosed()` once `now >= closesAt`.
+- The constructor rejects a challenge window above `MAX_CHALLENGE_WINDOW = 30 days` (`ZeroWindow()`).
 
 Constants (design limits, may be constructor args): `MAX_STAKE_PER_WALLET = 100e18`, `MAX_POOL = 5_000e18`, `CHALLENGE_WINDOW = 2 hours` (constructor arg so tests and the demo can use minutes), `CHALLENGE_BOND = 10e18`, `FEE_BPS = 200`.
 
@@ -154,7 +157,7 @@ type ReplayFile = {                // GET /api/replay
 ```
 
 - `status` filter: `proposed` includes `challenged`; `settled` includes `refunding`. Unknown values are a 400.
-- `outcome`: the proposed outcome. A `refunding` market shows `"invalid"` when a challenge was upheld or it was paused before a proposal; refunded only because the winning pool was empty, it keeps its outcome.
+- `outcome`: the proposed outcome. A `refunding` market shows `"invalid"` when a challenge was upheld or it was paused before a proposal; refunded only because the winning pool was empty, it keeps its outcome; expired by the timeout (`Expired` event), it shows `"invalid"`.
 - `publishedOn` is `""` when Centaur sends `null` (seen live).
 - `/api/config` and `/api/markets/:id` answer 503 until a deployment file exists; `/api/markets` answers `[]`.
 - `/api/markets/:id/answer` answers 409 if the stored bytes do not hash to the `answerHash` on chain.

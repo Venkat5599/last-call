@@ -22,6 +22,11 @@ interface IERC20Minimal {
 ///
 /// Trust: the proposer both proposes and resolves challenges. A challenge forces a fresh
 /// public read but does not remove that trust.
+///
+/// Liveness: if the proposer goes silent, funds do not stay locked. A market with no
+/// proposal `RESOLVE_TIMEOUT` after `closesAt`, or a challenge still unanswered
+/// `RESOLVE_TIMEOUT` after `challengeEndsAt`, can be expired by anyone (`expire`, or
+/// lazily by `refund`). It then refunds every staker; a challenger gets the bond back.
 contract LastCall {
     // ---------------------------------------------------------------- types
 
@@ -79,6 +84,11 @@ contract LastCall {
     uint256 public constant MAX_POOL = 5_000e18;
     uint256 public constant CHALLENGE_BOND = 10e18;
     uint256 public constant FEE_BPS = 200;
+    /// @notice How long the proposer has to propose (after `closesAt`) or to answer a
+    /// challenge (after `challengeEndsAt`) before anyone can expire the market to refunds.
+    uint256 public constant RESOLVE_TIMEOUT = 7 days;
+    /// @notice Upper bound on the constructor's challenge window.
+    uint64 public constant MAX_CHALLENGE_WINDOW = 30 days;
     uint256 internal constant BPS = 10_000;
 
     // ---------------------------------------------------------------- state
@@ -114,6 +124,7 @@ contract LastCall {
     event Settled(uint256 indexed id, Outcome outcome);
     event Claimed(uint256 indexed id, address indexed who, uint256 amount);
     event Refunded(uint256 indexed id, address indexed who, uint256 amount);
+    event Expired(uint256 indexed id);
     event Paused();
     event Unpaused();
 
@@ -148,6 +159,8 @@ contract LastCall {
     error NothingToClaim();
     error NothingToRefund();
     error TransferFailed();
+    error TooLate();
+    error NotExpirable();
 
     // ------------------------------------------------------------ modifiers
 
@@ -200,7 +213,7 @@ contract LastCall {
             token_ == address(0) || opener_ == address(0) || agent_ == address(0) || proposer_ == address(0)
                 || owner_ == address(0)
         ) revert ZeroAddress();
-        if (challengeWindow_ == 0) revert ZeroWindow();
+        if (challengeWindow_ == 0 || challengeWindow_ > MAX_CHALLENGE_WINDOW) revert ZeroWindow();
         token = IERC20Minimal(token_);
         opener = opener_;
         agent = agent_;
@@ -240,6 +253,7 @@ contract LastCall {
     function postEstimate(uint256 marketId, uint16 bps, bytes32 reasonsHash) external onlyAgent exists(marketId) {
         Market storage m = _markets[marketId];
         if (m.status != Status.Open) revert NotOpen();
+        if (block.timestamp >= m.closesAt) revert MarketClosed();
         if (bps > BPS) revert BadBps();
         m.estimateBps = bps;
         emit EstimatePosted(marketId, bps, reasonsHash);
@@ -255,6 +269,7 @@ contract LastCall {
         Market storage m = _markets[marketId];
         if (m.status != Status.Open) revert NotOpen();
         if (block.timestamp < m.closesAt) revert NotClosed();
+        if (block.timestamp >= uint256(m.closesAt) + RESOLVE_TIMEOUT) revert TooLate();
         if (outcome == Outcome.None) revert BadOutcome();
 
         uint64 endsAt = uint64(block.timestamp) + CHALLENGE_WINDOW;
@@ -272,6 +287,7 @@ contract LastCall {
     function resolveChallenge(uint256 marketId, bool confirmed) external onlyProposer nonReentrant exists(marketId) {
         Market storage m = _markets[marketId];
         if (m.status != Status.Challenged) revert NotChallenged();
+        if (block.timestamp >= uint256(m.challengeEndsAt) + RESOLVE_TIMEOUT) revert TooLate();
 
         emit ChallengeResolved(marketId, confirmed);
         if (confirmed) {
@@ -343,6 +359,14 @@ contract LastCall {
         _settle(marketId, m);
     }
 
+    /// @notice Escape hatch when the proposer goes silent. Anyone may call.
+    /// Open with no proposal `RESOLVE_TIMEOUT` after `closesAt`, or Challenged with no
+    /// answer `RESOLVE_TIMEOUT` after `challengeEndsAt`: the market goes to Refunding and a
+    /// challenger gets the bond back (no reward). Works while paused.
+    function expire(uint256 marketId) external nonReentrant exists(marketId) {
+        if (!_maybeExpire(marketId, _markets[marketId])) revert NotExpirable();
+    }
+
     /// @notice Winners collect stake plus share. Settles first if the window has passed.
     function claim(uint256 marketId) external nonReentrant exists(marketId) {
         Market storage m = _markets[marketId];
@@ -375,9 +399,11 @@ contract LastCall {
     }
 
     /// @notice Get stakes back when a market is Refunding, settled Invalid, or still
-    /// Open while the contract is paused. Settles first if the window has passed.
+    /// Open while the contract is paused. Settles first if the window has passed, and
+    /// expires the market first if the proposer missed `RESOLVE_TIMEOUT`.
     function refund(uint256 marketId) external nonReentrant exists(marketId) {
         Market storage m = _markets[marketId];
+        _maybeExpire(marketId, m);
         _maybeSettle(marketId, m);
         Stake storage s = _stakes[marketId][msg.sender];
         uint256 amount = s.yes + s.no;
@@ -422,6 +448,25 @@ contract LastCall {
         if (m.status == Status.Proposed && block.timestamp >= m.challengeEndsAt) {
             _settle(marketId, m);
         }
+    }
+
+    /// @dev Moves a market the proposer abandoned to Refunding. Returns true if it did.
+    function _maybeExpire(uint256 marketId, Market storage m) internal returns (bool) {
+        Status st = m.status;
+        if (st == Status.Open) {
+            if (block.timestamp < uint256(m.closesAt) + RESOLVE_TIMEOUT) return false;
+            m.status = Status.Refunding;
+            emit Expired(marketId);
+            return true;
+        }
+        if (st == Status.Challenged) {
+            if (block.timestamp < uint256(m.challengeEndsAt) + RESOLVE_TIMEOUT) return false;
+            m.status = Status.Refunding;
+            emit Expired(marketId);
+            _send(m.challenger, CHALLENGE_BOND);
+            return true;
+        }
+        return false;
     }
 
     function _settle(uint256 marketId, Market storage m) internal {

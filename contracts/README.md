@@ -17,7 +17,7 @@
 
 Rounding: each share is rounded down and the last winner to claim gets what is left, so once every winner has claimed only the fee pool stays in the contract.
 
-Trust: the proposer both proposes and answers challenges. A challenge forces a fresh public read; it does not remove that trust. Open markets that are never proposed can only be refunded through `pause`.
+Trust: the proposer both proposes and answers challenges. A challenge forces a fresh public read; it does not remove that trust. If the proposer goes silent, funds do not stay locked: 7 days after `closesAt` with no proposal, or 7 days after `challengeEndsAt` with a challenge unanswered, anyone can call `expire` (or just `refund`) and every staker gets their stake back; a challenger gets the bond back. Audit notes are in `AUDIT.md`.
 
 Market ids start at 0.
 
@@ -31,7 +31,7 @@ Needs Foundry (`~/.foundry/bin`). forge-std is vendored in `lib/`.
 
 ```sh
 make build
-make test     # unit tests, payout math, pause, reentrancy, conservation fuzz
+make test     # unit tests, payout math, pause, reentrancy, timeouts, conservation and rounding fuzz
 make gas      # gas report
 make abi      # writes abi/LastCall.json and abi/TestToken.json
 ```

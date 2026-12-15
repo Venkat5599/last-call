@@ -76,6 +76,19 @@
   },
   {
     "type": "function",
+    "name": "MAX_CHALLENGE_WINDOW",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_POOL",
     "inputs": [],
     "outputs": [
@@ -90,6 +103,19 @@
   {
     "type": "function",
     "name": "MAX_STAKE_PER_WALLET",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "RESOLVE_TIMEOUT",
     "inputs": [],
     "outputs": [
       {
@@ -162,6 +188,19 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "expire",
+    "inputs": [
+      {
+        "name": "marketId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -659,6 +698,19 @@
   },
   {
     "type": "event",
+    "name": "Expired",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "MarketOpened",
     "inputs": [
       {
@@ -876,6 +928,11 @@
   },
   {
     "type": "error",
+    "name": "NotExpirable",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NotOpen",
     "inputs": []
   },
@@ -927,6 +984,11 @@
   {
     "type": "error",
     "name": "Reentrancy",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TooLate",
     "inputs": []
   },
   {
