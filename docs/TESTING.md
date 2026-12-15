@@ -1,0 +1,51 @@
+# Testing
+
+Five suites. The first four need no secrets except the live Centaur checks; CI runs the contract, server unit and dashboard suites plus the policy and shell checks (`.github/workflows/ci.yml`).
+
+| Suite | Command | Needs | In CI |
+|---|---|---|---|
+| Contracts | `make test-contracts` (`cd contracts && forge test`) | Foundry | yes |
+| Server unit | `make test-server` (`cd server && npm test`) | Node 22+ | yes |
+| Server live | `make test-server-live` (`cd server && npm run test:contract`) | `CENTAUR_API_KEY` in `server/.env.local` | no |
+| Dashboard | `make test-dashboard` (typecheck, then `npm test`) | Node 22+ | yes, plus `npm run build` |
+| End to end | `make e2e` | Foundry, Node, python3, `contracts/.env`; `server/.env.local` for the full path | no |
+| Policy | `make check-links` | bash, grep | yes |
+
+`make test` runs contracts, server unit and dashboard in that order.
+
+## Contracts (`contracts/test/`)
+
+`LastCall.t.sol` and `TestToken.t.sol`. Suites: deploy (roles and constants), open (opener only, bad arguments), stake (caps per wallet across both sides, per side pool cap, after close, while paused), propose (proposer only, once, not before close), payout (parimutuel shares, fee, rounding remainder to the last claimer, empty winning pool refunds, Invalid refunds, challenge confirmed and upheld), pause (refunds from Open markets, what still works while paused), reentrancy (a token that calls back into the contract), and a fuzz test that every token staked ends up paid out or in the fee pool. TestToken: faucet amount and 24 hour cooldown.
+
+## Server unit (`server/test/*.test.ts`)
+
+Runs against fakes of Centaur and the chain (`server/test/fakes.ts`, `server/test/helpers.ts`), no network. Covers holder counting and eligibility, the Backers and Reason outcome functions, the (K, W) choice from the replay, the estimate rules and the reasons hash, answer storage and its keccak256, the Centaur client (cache, last good reads, budget), the jobs (opener, proposer, Centaur down then `Invalid` after 1 hour, challenge responder) and the HTTP API shapes in BUILD.md, including dropping links to X from citations. `server/vitest.config.ts` excludes `test/live/`.
+
+## Server live (`server/test/live/`)
+
+Seven checks against the real Centaur API that the shapes BUILD.md relies on still hold: the thesis list fields, a complete backers page, asset names, rebuilding current holders from `/events` and `/positions/open`, list pagination, 422 on a bad query value, 404 on a missing thesis. Uses a handful of requests. Never run in CI because it needs the key.
+
+## Dashboard (`dashboard/tests/`)
+
+`lib.test.ts` (API client, formatters, the X link filter, replay normaliser, exported ABI matches what the app calls), `rules.test.ts` (which actions are allowed in which market state, in plain words) and `components.test.tsx` (pages render from fixtures in `dashboard/tests/fixtures.ts`, never render a link to X). jsdom, no server.
+
+## End to end (`scripts/e2e.sh`)
+
+Runs on its own ports (anvil 8645, API 8887) and data dir (`.e2e/`), so it can run next to `make dev`. Each step prints PASS, FAIL or SKIP with the reason. A step that cannot run is skipped, never passed. Exit code 1 on any FAIL.
+
+1. Start a fresh anvil.
+2. Deploy with `contracts/script/deploy.sh local` (120 s challenge window). The tracked `contracts/deployments/31337.json` is restored afterwards.
+3. Start the server against that deployment with a 3 second proposer interval; wait for `GET /api/health` to report `ok` and the same contract.
+4. Pick a real live thesis from Centaur with 6 to 50 backers and at least 6 holders.
+5. Open a Backers market on it with K = ceil(N/4) and a 1 hour close. The server's opener opens nothing while the replay has no (K, W) in 30-70%, so the script sends `openMarket` as the opener address (anvil impersonation, no key used) and writes the opening holders where the server's opener would.
+6. Two anvil accounts take the faucet, approve and stake on both sides.
+7. Warp past `closesAt` with `evm_increaseTime` and `evm_mine`; a late stake must revert.
+8. The server's proposer must propose from a fresh Centaur read. Without a server, a clearly labelled contract-only fallback proposes `No` so the payout math still runs.
+9. The `Proposed` event carries the on-chain `answerHash`, and `keccak256` of the bytes served at `GET /api/markets/:id/answer` equals it.
+10. Warp past the challenge window, both wallets claim (or refund for `Invalid`), and each balance change must equal the parimutuel formula: stake back plus `stake * (losingPool - 2% fee) / winningPool`, the last claimer taking the rounding remainder. A second claim must revert, and the contract must hold exactly the fee pool afterwards.
+
+Last run (16 Dec 2026, local): 14 passed, 0 failed, 0 skipped. The market was proposed `No` with 0 of 18 opening holders closed.
+
+## Policy (`scripts/check-links.sh`)
+
+Fails on any link to X in shipped content (`web/`, `dashboard/src`, `server/src`, `scripts/`, `README.md`, `docs/`), and on personal names anywhere outside `node_modules/` and `.git/`. The filter code that blocks X links and the tests that prove it works are excluded from the link check, because they must name those domains.
