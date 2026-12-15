@@ -393,6 +393,7 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
     now,
     myYes: chain.mine?.yes ?? 0n,
     myNo: chain.mine?.no ?? 0n,
+    claimed: chain.claimed,
   }
   const claim = claimBlock(ctx)
   const refund = refundBlock({ ...ctx, paused: chain.paused })

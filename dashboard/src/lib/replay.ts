@@ -35,7 +35,7 @@ export function normaliseReplay(body: unknown): { rows: ReplayRow[]; generatedAt
     const rateField = num(r.yesRate ?? r.rate)
     const yesPct = pctField ?? (rateField === null ? null : rateField <= 1 ? rateField * 100 : rateField)
     const usable = typeof r.usable === "boolean" ? r.usable && sample >= MIN_SAMPLE : sample >= MIN_SAMPLE
-    return { share: shareLabel(r.kShare ?? r.share ?? r.k), windowHours: num(r.windowHours ?? r.w ?? r.hours) ?? 0, yesPct, sample, usable }
+    return { share: shareLabel(r.kShare ?? r.share ?? r.k), windowHours: num(r.windowHours ?? r.w ?? r.hours) ?? 0, yesPct, sample, yesCount: num(r.yes ?? r.yesCount), usable }
   })
   rows.sort((a, b) => a.windowHours - b.windowHours || shareValue(a.share) - shareValue(b.share))
   return { rows, generatedAt }

@@ -49,6 +49,16 @@ export type ChallengeCtx = WalletCtx & {
   balance: bigint | null
 }
 
+export type FaucetCtx = WalletCtx & { configured: boolean; nextAtMs: number | null; now: number }
+
+export function faucetBlock(c: FaucetCtx): string | null {
+  if (!c.configured) return "Waiting for the server's chain settings"
+  const w = walletReason(c)
+  if (w) return w
+  if (c.nextAtMs !== null && c.nextAtMs > c.now) return "The faucet gives test tokens once every 24 hours"
+  return null
+}
+
 export function challengeBlock(c: ChallengeCtx): string | null {
   if (c.status === "challenged") return "This result is already being challenged"
   if (c.status !== "proposed") return "There is no proposed result to challenge"
@@ -66,6 +76,7 @@ export type PayoutCtx = WalletCtx & {
   now: number
   myYes: bigint
   myNo: bigint
+  claimed?: boolean | null
 }
 
 /** Proposed past the window counts as settled: claim settles it first (BUILD.md). */
@@ -78,6 +89,7 @@ export function claimBlock(c: PayoutCtx): string | null {
   if (!isSettledForClaim(c)) return c.status === "proposed" ? "Wait for the challenge window to end" : "Nothing to claim until the market settles"
   const w = walletReason(c)
   if (w) return w
+  if (c.claimed) return "You already claimed this market"
   if (c.outcome !== "yes" && c.outcome !== "no") return "The outcome is not known yet"
   const mine = c.outcome === "yes" ? c.myYes : c.myNo
   if (mine === 0n) return c.myYes + c.myNo > 0n ? "Your stake was on the other side" : "You have nothing to claim here"
@@ -89,6 +101,7 @@ export function refundBlock(c: PayoutCtx & { paused: boolean | null }): string |
   if (!refundable) return "Refunds open only if the market is cancelled, paused or overturned"
   const w = walletReason(c)
   if (w) return w
+  if (c.claimed) return "You already took your stake back"
   if (c.myYes + c.myNo === 0n) return "You have nothing to refund here"
   return null
 }

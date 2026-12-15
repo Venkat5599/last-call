@@ -60,5 +60,6 @@ export type ReplayRow = {
   windowHours: number
   yesPct: number | null // 0..100, null when the server gave no rate
   sample: number
+  yesCount: number | null
   usable: boolean
 }

@@ -1,7 +1,7 @@
 import { BaseError, ContractFunctionRevertedError, createWalletClient, custom, getAddress, numberToHex, type Abi, type Address, type Hash } from "viem"
 import { create } from "zustand"
 
-import { lastCallAbi, tokenAbi } from "@/lib/abi"
+import { ERROR_WORDS, lastCallFullAbi, tokenAbi, tokenFullAbi } from "@/lib/abi"
 import { chainFor, chainName, useConfig } from "@/lib/chain"
 
 type Eip1193 = { request: (a: { method: string; params?: unknown[] | object }) => Promise<unknown>; on?: (e: string, f: (...a: never[]) => void) => void; removeListener?: (e: string, f: (...a: never[]) => void) => void }
@@ -140,7 +140,11 @@ export function walletMessage(e: unknown): string {
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null
     if (revert) {
       const name = revert.data?.errorName
-      const reason = revert.reason ?? (name ? `${name}${revert.data?.args?.length ? ` (${revert.data.args.join(", ")})` : ""}` : null)
+      if (name === "FaucetCooldown" && typeof revert.data?.args?.[0] === "bigint") {
+        const at = new Date(Number(revert.data.args[0]) * 1000)
+        return `The faucet gives test tokens once every 24 hours. Try again after ${at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`
+      }
+      const reason = (name && ERROR_WORDS[name]) ?? revert.reason ?? name ?? null
       return reason ? `The contract refused: ${reason}.` : "The contract refused this action."
     }
     return e.shortMessage
@@ -199,37 +203,37 @@ async function ensureAllowance(amount: bigint, label: string, marketId: number |
   if (!account || !config || !client) return false
   const allowance = (await client.readContract({ address: config.token, abi: tokenAbi, functionName: "allowance", args: [account, config.lastCall] })) as bigint
   if (allowance >= amount) return true
-  return send({ address: config.token, abi: tokenAbi as Abi, functionName: "approve", args: [config.lastCall, amount], label }, marketId)
+  return send({ address: config.token, abi: tokenFullAbi, functionName: "approve", args: [config.lastCall, amount], label }, marketId)
 }
 
 export const actions = {
   faucet: () =>
     guarded("Getting test tokens", async () => {
       const cfg = useConfig.getState().config
-      if (cfg) await send({ address: cfg.token, abi: tokenAbi as Abi, functionName: "faucet", label: "Faucet: 1,000 test tokens" }, null)
+      if (cfg) await send({ address: cfg.token, abi: tokenFullAbi, functionName: "faucet", label: "Faucet: 1,000 test tokens" }, null)
     }),
   stake: (marketId: number, yes: boolean, amount: bigint) =>
     guarded(`Staking on ${yes ? "yes" : "no"}`, async () => {
       const cfg = useConfig.getState().config
       if (!cfg) return
       if (!(await ensureAllowance(amount, "Approve test tokens for the stake", marketId))) return
-      await send({ address: cfg.lastCall, abi: lastCallAbi as Abi, functionName: "stake", args: [BigInt(marketId), yes, amount], label: `Stake on ${yes ? "yes" : "no"}` }, marketId)
+      await send({ address: cfg.lastCall, abi: lastCallFullAbi, functionName: "stake", args: [BigInt(marketId), yes, amount], label: `Stake on ${yes ? "yes" : "no"}` }, marketId)
     }),
   challenge: (marketId: number, bond: bigint) =>
     guarded("Challenging", async () => {
       const cfg = useConfig.getState().config
       if (!cfg) return
       if (!(await ensureAllowance(bond, "Approve the challenge bond", marketId))) return
-      await send({ address: cfg.lastCall, abi: lastCallAbi as Abi, functionName: "challenge", args: [BigInt(marketId)], label: "Challenge the result" }, marketId)
+      await send({ address: cfg.lastCall, abi: lastCallFullAbi, functionName: "challenge", args: [BigInt(marketId)], label: "Challenge the result" }, marketId)
     }),
   claim: (marketId: number) =>
     guarded("Claiming", async () => {
       const cfg = useConfig.getState().config
-      if (cfg) await send({ address: cfg.lastCall, abi: lastCallAbi as Abi, functionName: "claim", args: [BigInt(marketId)], label: "Claim winnings" }, marketId)
+      if (cfg) await send({ address: cfg.lastCall, abi: lastCallFullAbi, functionName: "claim", args: [BigInt(marketId)], label: "Claim winnings" }, marketId)
     }),
   refund: (marketId: number) =>
     guarded("Refunding", async () => {
       const cfg = useConfig.getState().config
-      if (cfg) await send({ address: cfg.lastCall, abi: lastCallAbi as Abi, functionName: "refund", args: [BigInt(marketId)], label: "Refund my stake" }, marketId)
+      if (cfg) await send({ address: cfg.lastCall, abi: lastCallFullAbi, functionName: "refund", args: [BigInt(marketId)], label: "Refund my stake" }, marketId)
     }),
 }

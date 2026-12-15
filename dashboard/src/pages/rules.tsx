@@ -92,7 +92,7 @@ export function RulesPage() {
                   <TableHead>Share of holders</TableHead>
                   <TableHead>Window</TableHead>
                   <TableHead className="text-right">Yes rate</TableHead>
-                  <TableHead className="text-right">Cases</TableHead>
+                  <TableHead className="text-right">Yes cases</TableHead>
                   <TableHead className="text-right">Used</TableHead>
                 </TableRow>
               </TableHeader>
@@ -102,7 +102,7 @@ export function RulesPage() {
                     <TableCell className="num">{r.share}</TableCell>
                     <TableCell className="num">{r.windowHours} h</TableCell>
                     <TableCell className="num text-right">{r.yesPct === null ? "–" : `${r.yesPct.toFixed(0)}%`}</TableCell>
-                    <TableCell className="num text-right">{r.sample}</TableCell>
+                    <TableCell className="num text-right">{r.yesCount === null ? r.sample : `${r.yesCount} of ${r.sample}`}</TableCell>
                     <TableCell className="text-right">{r.usable ? <Pill tone="ok">Used</Pill> : <Pill tone="pending">Too few cases</Pill>}</TableCell>
                   </TableRow>
                 ))}

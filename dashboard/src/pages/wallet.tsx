@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react"
 
 import { PageHeader, Panel, PanelHead, Pill } from "@/components/page"
-import { ApiNotice, StatusPill, TxList } from "@/components/market"
+import { ApiNotice, Countdown, StatusPill, TxList } from "@/components/market"
 import { Button } from "@/components/ui/button"
 import { lastCallAbi } from "@/lib/abi"
 import { api } from "@/lib/api"
 import { chainName, readMarket, readPaused, useConfig, type ChainMarket } from "@/lib/chain"
 import { tokens } from "@/lib/format"
-import { useLoad } from "@/lib/hooks"
+import { useLoad, useNow } from "@/lib/hooks"
 import { href } from "@/lib/router"
-import { claimBlock, refundBlock } from "@/lib/rules"
+import { claimBlock, faucetBlock as faucetRule, refundBlock } from "@/lib/rules"
 import type { MarketView } from "@/lib/types"
 import { useTokenBalance, useWalletCtx } from "@/lib/use-chain"
 import { actions, hasAnyWallet, useWallet } from "@/lib/wallet"
@@ -24,11 +24,11 @@ export function WalletPage() {
   const txs = useWallet((s) => s.txs)
   const config = useConfig((s) => s.config)
   const configError = useConfig((s) => s.error)
-  const { balance, error: balError } = useTokenBalance()
+  const { balance, nextFaucetAt, error: balError } = useTokenBalance()
   const w = useWalletCtx()
   const want = config?.chainId ?? null
-
-  const faucetBlock = !config ? "Waiting for the server's chain settings" : !w.connected ? "Connect a wallet first" : !w.rightChain ? `Switch your wallet to ${chainName(config.chainId)}` : null
+  const now = useNow(1000)
+  const faucetBlock = faucetRule({ connected: w.connected, rightChain: w.rightChain, chainName: want ? chainName(want) : "the app's chain", configured: config !== null, nextAtMs: nextFaucetAt, now })
 
   return (
     <div className="grid gap-6">
@@ -70,7 +70,16 @@ export function WalletPage() {
           <Button className="mt-4 w-full" size="lg" disabled={faucetBlock !== null || busy !== null} onClick={() => actions.faucet()}>
             {busy ?? "Get 1,000 test tokens"}
           </Button>
-          {faucetBlock && <p className="mt-2 text-[13px] text-muted-foreground">{faucetBlock}</p>}
+          {faucetBlock && (
+            <p className="mt-2 text-[13px] text-muted-foreground">
+              {faucetBlock}
+              {nextFaucetAt !== null && nextFaucetAt > now && (
+                <>
+                  ; next in <Countdown to={nextFaucetAt} prefix="" done="now" />
+                </>
+              )}
+            </p>
+          )}
         </Panel>
       </div>
       <MyStakes />
@@ -84,7 +93,7 @@ export function WalletPage() {
   )
 }
 
-type Row = { m: MarketView; chain: ChainMarket | null; yes: bigint; no: bigint }
+type Row = { m: MarketView; chain: ChainMarket | null; yes: bigint; no: bigint; claimed: boolean | null }
 
 function MyStakes() {
   const account = useWallet((s) => s.account)
@@ -108,11 +117,12 @@ function MyStakes() {
     Promise.all([
       readPaused(client, config),
       ...list.data.map(async (m): Promise<Row> => {
-        const [[yes, no], chain] = await Promise.all([
+        const [[yes, no], chain, claimed] = await Promise.all([
           client.readContract({ address: config.lastCall, abi: lastCallAbi, functionName: "stakeOf", args: [BigInt(m.id), account] }) as Promise<readonly [bigint, bigint]>,
           readMarket(client, config, m.id).catch(() => null),
+          (client.readContract({ address: config.lastCall, abi: lastCallAbi, functionName: "claimed", args: [BigInt(m.id), account] }) as Promise<boolean>).catch(() => null),
         ])
-        return { m, chain, yes, no }
+        return { m, chain, yes, no, claimed }
       }),
     ])
       .then(([p, ...all]) => {
@@ -140,7 +150,7 @@ function MyStakes() {
         {rows && rows.length === 0 && <p className="text-sm text-muted-foreground">No stakes from this wallet yet. Pick a market to start.</p>}
         {rows && rows.length > 0 && (
           <ul className="divide-y">
-            {rows.map(({ m, chain, yes, no }) => {
+            {rows.map(({ m, chain, yes, no, claimed }) => {
               const status = chain?.status ?? m.status
               const ctx = {
                 connected: w.connected,
@@ -152,6 +162,7 @@ function MyStakes() {
                 now,
                 myYes: yes,
                 myNo: no,
+                claimed,
               }
               const claim = claimBlock(ctx)
               const refund = refundBlock({ ...ctx, paused })

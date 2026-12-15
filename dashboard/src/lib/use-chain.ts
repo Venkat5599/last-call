@@ -8,6 +8,7 @@ import { useWallet } from "@/lib/wallet"
 export type MarketChainState = {
   market: ChainMarket | null
   mine: { yes: bigint; no: bigint } | null
+  claimed: boolean | null
   balance: bigint | null
   paused: boolean | null
   error: string | null
@@ -20,7 +21,7 @@ export function useMarketChain(id: number | null): MarketChainState {
   const config = useConfig((s) => s.config)
   const account = useWallet((s) => s.account)
   const revision = useWallet((s) => s.revision)
-  const [state, setState] = useState<MarketChainState>({ market: null, mine: null, balance: null, paused: null, error: null, loading: true })
+  const [state, setState] = useState<MarketChainState>({ market: null, mine: null, claimed: null, balance: null, paused: null, error: null, loading: true })
 
   useEffect(() => {
     if (!client || !config || id === null) return
@@ -28,13 +29,14 @@ export function useMarketChain(id: number | null): MarketChainState {
     let timer: ReturnType<typeof setTimeout>
     const run = async () => {
       try {
-        const [market, paused, mine, balance] = await Promise.all([
+        const [market, paused, mine, balance, claimed] = await Promise.all([
           readMarket(client, config, id),
           readPaused(client, config),
           account ? readStake(account) : Promise.resolve(null),
           account ? readBalance(account) : Promise.resolve(null),
+          account ? readClaimed(account) : Promise.resolve(null),
         ])
-        if (alive) setState({ market, paused, mine, balance, error: null, loading: false })
+        if (alive) setState({ market, paused, mine, balance, claimed, error: null, loading: false })
       } catch (e) {
         if (alive) setState((s) => ({ ...s, loading: false, error: `Could not read market ${id} from the chain: ${(e as Error).message.split("\n")[0]}` }))
       }
@@ -44,6 +46,11 @@ export function useMarketChain(id: number | null): MarketChainState {
       const [yes, no] = (await client.readContract({ address: config.lastCall, abi: lastCallAbi, functionName: "stakeOf", args: [BigInt(id), who] })) as readonly [bigint, bigint]
       return { yes, no }
     }
+    const readClaimed = (who: Address) =>
+      client
+        .readContract({ address: config.lastCall, abi: lastCallAbi, functionName: "claimed", args: [BigInt(id), who] })
+        .then((v) => v as boolean)
+        .catch(() => null)
     const readBalance = (who: Address) => client.readContract({ address: config.token, abi: tokenAbi, functionName: "balanceOf", args: [who] }) as Promise<bigint>
     run()
     return () => {
@@ -56,25 +63,28 @@ export function useMarketChain(id: number | null): MarketChainState {
 }
 
 /** The connected wallet's test-token balance. */
-export function useTokenBalance(): { balance: bigint | null; error: string | null } {
+export function useTokenBalance(): { balance: bigint | null; nextFaucetAt: number | null; error: string | null } {
   const client = useConfig((s) => s.client)
   const config = useConfig((s) => s.config)
   const account = useWallet((s) => s.account)
   const revision = useWallet((s) => s.revision)
-  const [state, setState] = useState<{ balance: bigint | null; error: string | null }>({ balance: null, error: null })
+  const [state, setState] = useState<{ balance: bigint | null; nextFaucetAt: number | null; error: string | null }>({ balance: null, nextFaucetAt: null, error: null })
   useEffect(() => {
     if (!client || !config || !account) {
-      setState({ balance: null, error: null })
+      setState({ balance: null, nextFaucetAt: null, error: null })
       return
     }
     let alive = true
     let timer: ReturnType<typeof setTimeout>
     const run = async () => {
       try {
-        const balance = (await client.readContract({ address: config.token, abi: tokenAbi, functionName: "balanceOf", args: [account] })) as bigint
-        if (alive) setState({ balance, error: null })
+        const [balance, next] = await Promise.all([
+          client.readContract({ address: config.token, abi: tokenAbi, functionName: "balanceOf", args: [account] }) as Promise<bigint>,
+          (client.readContract({ address: config.token, abi: tokenAbi, functionName: "nextFaucetAt", args: [account] }) as Promise<bigint>).catch(() => null),
+        ])
+        if (alive) setState({ balance, nextFaucetAt: next === null ? null : Number(next) * 1000, error: null })
       } catch (e) {
-        if (alive) setState({ balance: null, error: (e as Error).message.split("\n")[0] })
+        if (alive) setState({ balance: null, nextFaucetAt: null, error: (e as Error).message.split("\n")[0] })
       }
       if (alive) timer = setTimeout(run, 10_000)
     }
