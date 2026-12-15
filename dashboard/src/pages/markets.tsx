@@ -22,16 +22,15 @@ export function MarketsPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader title="Markets" sentence="Each market asks whether a call's own backers keep their positions. Stake test tokens on yes or no." />
-      <div role="tablist" aria-label="Market status" className="flex gap-1 border-b">
+      <PageHeader title="Markets" sentence="Each market asks whether a call’s own backers keep their positions. Stake test tokens on yes or no." />
+      <div role="group" aria-label="Show markets that are" className="flex gap-1 border-b">
         {TABS.map((t) => {
           const n = list.data?.filter(t.match).length
           return (
             <button
               key={t.key}
-              role="tab"
               type="button"
-              aria-selected={tab === t.key}
+              aria-pressed={tab === t.key}
               onClick={() => setTab(t.key)}
               className={cn(
                 "-mb-px border-b-2 px-3 pb-2 text-sm transition-colors duration-(--dur-micro) ease-(--ease-out)",

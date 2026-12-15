@@ -11,9 +11,9 @@ const STEPS: { title: string; body: string }[] = [
   { title: "Open", body: "The server picks a call with at most 50 backers, at least 6 of whom hold a position on its side, and counts them. That count, the line (how many must leave for yes) and the window are written on chain before anyone stakes." },
   { title: "Estimate", body: "An agent posts its estimate of yes with up to three short reasons. It starts from the replay below. It can post estimates and nothing else; it never stakes or moves tokens." },
   { title: "Stake", body: "Anyone stakes test tokens on yes or no until the window ends. There is a cap per wallet and a cap per market." },
-  { title: "Close and propose", body: "At the end of the window the server reads Centaur again. An opening holder counts as left if they no longer hold on the call's side. Yes wins if at least the line left. The full answer is stored and its hash goes on chain." },
+  { title: "Close and propose", body: "At the end of the window the server reads Centaur again. An opening holder counts as left if they no longer hold on the call’s side. Yes wins if at least the line left. The full answer is stored and its hash goes on chain." },
   { title: "Challenge", body: "For the challenge window, anyone can post a bond to challenge. The server reads Centaur fresh. If the fresh read disagrees, everyone is refunded and the challenger gets the bond back plus a reward. If it agrees, the bond goes to the fee pool." },
-  { title: "Pay", body: "With no successful challenge, winners split the losing side's stakes, minus a small fee, in proportion to what each staked. If nobody staked on the winning side, everyone is refunded." },
+  { title: "Pay", body: "With no successful challenge, winners split the losing side’s stakes, minus a small fee, in proportion to what each staked. If nobody staked on the winning side, everyone is refunded." },
 ]
 
 const EDGES: [string, string][] = [
@@ -29,7 +29,7 @@ export function RulesPage() {
   const replay = useLoad((s) => api.replay(s), "replay", 0)
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader title="How it settles" sentence="Every rule is fixed when a market opens. Nobody at Last Call decides the result; Centaur's record does, and anyone can check it." />
+      <PageHeader title="How it settles" sentence="Every rule is fixed when a market opens. Nobody at Last Call decides the result; Centaur’s record does, and anyone can check it." />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel>
           <PanelHead title="From open to payout" />
@@ -79,12 +79,12 @@ export function RulesPage() {
       <Panel>
         <PanelHead title="Replay" aside={replay.data?.generatedAt ? `Built ${when(replay.data.generatedAt)}` : undefined} />
         <p className="px-5 pt-1 text-sm text-pretty text-muted-foreground">
-          How often, over the last 90 days, at least a share of a call's holders closed within a window. The server sets each market's line and window so this rate is between 30% and 70%. Rows with fewer than {MIN_SAMPLE} cases are shown but not used.
+          How often, over the last 90 days, at least a share of a call’s holders closed within a window. The server sets each market’s line and window so this rate is between 30% and 70%. Rows with fewer than {MIN_SAMPLE} cases are shown but not used.
         </p>
         <div className="px-5 pt-3 pb-5">
           {replay.error && <ApiNotice error={replay.error} onRetry={replay.reload} />}
           {replay.loading && !replay.data && !replay.error && <SkeletonRows rows={1} h="h-40" />}
-          {replay.data && replay.data.rows.length === 0 && <Empty title="The replay has no rows yet">It is rebuilt from Centaur's event history; check back after the server's first run.</Empty>}
+          {replay.data && replay.data.rows.length === 0 && <Empty title="The replay has no rows yet">It is rebuilt from Centaur’s event history; check back after the server’s first run.</Empty>}
           {replay.data && replay.data.rows.length > 0 && (
             <Table>
               <TableHeader>

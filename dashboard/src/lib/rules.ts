@@ -52,7 +52,7 @@ export type ChallengeCtx = WalletCtx & {
 export type FaucetCtx = WalletCtx & { configured: boolean; nextAtMs: number | null; now: number }
 
 export function faucetBlock(c: FaucetCtx): string | null {
-  if (!c.configured) return "Waiting for the server's chain settings"
+  if (!c.configured) return "Waiting for the server’s chain settings"
   const w = walletReason(c)
   if (w) return w
   if (c.nextAtMs !== null && c.nextAtMs > c.now) return "The faucet gives test tokens once every 24 hours"

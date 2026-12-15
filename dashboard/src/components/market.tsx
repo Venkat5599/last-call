@@ -29,7 +29,7 @@ export function outcomeWords(kind: MarketView["kind"], outcome: MarketOutcome | 
   return outcome === "yes" ? "Yes: enough holders left" : "No: the holders stayed"
 }
 
-/** What each side means, in the market's own terms. */
+/** What each side means, in the market’s own terms. */
 export function sideWords(m: Pick<MarketView, "kind" | "threshold">) {
   return m.kind === "reason"
     ? { yes: "Proven wrong", no: "Survives" }

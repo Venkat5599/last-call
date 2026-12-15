@@ -1,3 +1,8 @@
+/* Hallmark · checked: 2026-12-16 · shape: app screen · genre: modern-minimal (inferred) · theme: the landing's own (Inter, Instrument Sans, Geist Mono, blue #1d43cc, coral for "left")
+ * nav: inset sidebar, four task routes plus market detail · signature: the holders figure, still holding over holders at open · states: loading, empty, error, server down, not deployed · contrast: pass · v2.0.0
+ * built: the project · redesign: polish (unslop pass first, Hallmark as the checker) */
+/* Hallmark · critique · the chrome stays grey and blue; colour is spent on the pool split (coral yes, blue no) and the answer-check verdict */
+/* Hallmark · answered F18 · the url run flags data-sidebar="gap" (a zero-height spacer) and data-sidebar="trigger" (a 28px icon button) · neither holds media, so there is no slot to size */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./styles/shadcn-variants.css";

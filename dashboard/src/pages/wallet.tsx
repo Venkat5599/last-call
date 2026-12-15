@@ -28,7 +28,7 @@ export function WalletPage() {
   const w = useWalletCtx()
   const want = config?.chainId ?? null
   const now = useNow(1000)
-  const faucetBlock = faucetRule({ connected: w.connected, rightChain: w.rightChain, chainName: want ? chainName(want) : "the app's chain", configured: config !== null, nextAtMs: nextFaucetAt, now })
+  const faucetBlock = faucetRule({ connected: w.connected, rightChain: w.rightChain, chainName: want ? chainName(want) : "the app’s chain", configured: config !== null, nextAtMs: nextFaucetAt, now })
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -56,7 +56,7 @@ export function WalletPage() {
             {want && <span className="num ml-2 text-muted-foreground">chain {want}</span>}
           </p>
           <p className="mt-0.5 text-[13px] text-muted-foreground">
-            {!account ? "Your wallet's network shows once connected" : w.rightChain ? "Your wallet is on this network" : `Your wallet is on ${chainId ? chainName(chainId) : "another network"}`}
+            {!account ? "Your wallet’s network shows once connected" : w.rightChain ? "Your wallet is on this network" : `Your wallet is on ${chainId ? chainName(chainId) : "another network"}`}
           </p>
           <Button className="mt-4 w-full" size="lg" variant={w.rightChain ? "outline" : "default"} disabled={!account || !want || w.rightChain} onClick={() => switchChain()}>
             {w.rightChain ? "On the right network" : "Add or switch network"}
@@ -155,7 +155,7 @@ function MyStakes() {
               const ctx = {
                 connected: w.connected,
                 rightChain: w.rightChain,
-                chainName: w.want ? chainName(w.want) : "the app's chain",
+                chainName: w.want ? chainName(w.want) : "the app’s chain",
                 status,
                 outcome: chain?.proposed ?? m.outcome,
                 challengeEndsAtMs: chain?.challengeEndsAt ? chain.challengeEndsAt * 1000 : m.challengeEndsAt ? new Date(m.challengeEndsAt).getTime() : null,

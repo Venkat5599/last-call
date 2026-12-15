@@ -212,11 +212,11 @@ function StakePanel({ m, chain, yes, no }: { m: MarketDetail; chain: MarketChain
   const amt = parseAmount(amount)
   const mine = chain.mine ? chain.mine.yes + chain.mine.no : 0n
   const block = !limits
-    ? "Reading the contract's limits"
+    ? "Reading the contract’s limits"
     : stakeBlock({
         connected: w.connected,
         rightChain: w.rightChain,
-        chainName: w.want ? chainName(w.want) : "the app's chain",
+        chainName: w.want ? chainName(w.want) : "the app’s chain",
         status: chain.market?.status ?? m.status,
         paused: chain.paused,
         closesAtMs: chain.market ? chain.market.closesAt * 1000 : new Date(m.closesAt).getTime(),
@@ -289,11 +289,11 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
   }
   const outcome = (chain.market?.proposed ?? m.proposal?.outcome ?? null) as MarketDetail["outcome"]
   const block = !limits
-    ? "Reading the contract's limits"
+    ? "Reading the contract’s limits"
     : challengeBlock({
         connected: w.connected,
         rightChain: w.rightChain,
-        chainName: w.want ? chainName(w.want) : "the app's chain",
+        chainName: w.want ? chainName(w.want) : "the app’s chain",
         status: status as MarketDetail["status"],
         challengeEndsAtMs: endsAt,
         now,
@@ -346,7 +346,7 @@ export function AnswerCheck({ id, chainHash, apiHash }: { id: number; chainHash:
       const bytes = await api.answerBytes(id)
       setCheck({ state: "done", hash: keccak256(bytes), bytes })
     } catch (e) {
-      // The server answers 409 when its stored bytes no longer hash to the chain's value.
+      // The server answers 409 when its stored bytes no longer hash to the chain’s value.
       if (e instanceof ApiError && e.status === 409) setCheck({ state: "refused" })
       else setCheck({ state: "error", message: (e as Error).message })
     }
@@ -363,18 +363,18 @@ export function AnswerCheck({ id, chainHash, apiHash }: { id: number; chainHash:
         {check.state === "refused" && (
           <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-coral-soft px-3 py-3 text-[13px] font-medium text-coral-ink">
             <X className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Mismatch: the server reports that its stored answer no longer hashes to the chain's value
+            Mismatch: the server reports that its stored answer no longer hashes to the chain’s value
           </p>
         )}
         {check.state === "done" && (
           <div className={cn("mt-3 rounded-xl px-3 py-3 text-[13px]", match ? "bg-success-soft" : "bg-coral-soft")}>
             <p className={cn("flex items-center gap-1.5 font-medium", match ? "text-success" : "text-coral-ink")}>
               {match ? <Check className="size-4" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}
-              {match ? "Match: the stored answer is what the chain recorded" : against ? "Mismatch: the stored answer does not hash to the chain's value" : "No hash on chain to compare with"}
+              {match ? "Match: the stored answer is what the chain recorded" : against ? "Mismatch: the stored answer does not hash to the chain’s value" : "No hash on chain to compare with"}
             </p>
             <p className="mt-2 text-muted-foreground">keccak256 of {check.bytes.length.toLocaleString("en-US")} bytes, computed in this browser</p>
             <p className="num mt-0.5 break-all">{check.hash}</p>
-            {!chainHash && against && <p className="mt-2 text-muted-foreground">Compared with the server's copy of the hash; the chain could not be read.</p>}
+            {!chainHash && against && <p className="mt-2 text-muted-foreground">Compared with the server’s copy of the hash; the chain could not be read.</p>}
             <details className="mt-2">
               <summary className="cursor-pointer text-primary">Show the answer</summary>
               <pre className="num mt-2 max-h-72 overflow-auto rounded-lg bg-background p-2 text-[12px] whitespace-pre-wrap">{new TextDecoder().decode(check.bytes)}</pre>
@@ -397,7 +397,7 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
   const ctx = {
     connected: w.connected,
     rightChain: w.rightChain,
-    chainName: w.want ? chainName(w.want) : "the app's chain",
+    chainName: w.want ? chainName(w.want) : "the app’s chain",
     status: status as MarketDetail["status"],
     outcome: (chain.market?.proposed ?? m.outcome) as MarketDetail["outcome"],
     challengeEndsAtMs: chain.market?.challengeEndsAt ? chain.market.challengeEndsAt * 1000 : m.challengeEndsAt ? new Date(m.challengeEndsAt).getTime() : null,
@@ -422,7 +422,7 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
           Refund
         </Button>
       </div>
-      <Reason text={claim === null ? `Winners share the losing side's stakes${fee !== undefined ? `, minus a ${Number(fee) / 100}% fee,` : ""} in proportion to what they staked.` : refund === null ? "This market refunds every stake in full." : claim} />
+      <Reason text={claim === null ? `Winners share the losing side’s stakes${fee !== undefined ? `, minus a ${Number(fee) / 100}% fee,` : ""} in proportion to what they staked.` : refund === null ? "This market refunds every stake in full." : claim} />
     </Panel>
   )
 }
