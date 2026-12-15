@@ -60,17 +60,17 @@ function Detail({ m, chain }: { m: MarketDetail; chain: MarketChainState }) {
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <Glance m={m} yes={yes} no={no} status={status} />
         </div>
-        <div className="grid min-w-0 grid-cols-1 gap-6 lg:col-start-1 lg:row-start-2">
-          <Thesis m={m} />
-          <Holders m={m} />
-          {m.context && <Context ctx={m.context} />}
-        </div>
         <aside className="grid min-w-0 grid-cols-1 gap-6 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {status === "open" ? <StakePanel m={m} chain={chain} yes={yes} no={no} /> : <ProposalPanel m={m} chain={chain} status={status} />}
           <PayoutPanel m={m} chain={chain} status={status} />
           <MarketTxs id={m.id} />
           {chain.error && <p className="text-[13px] text-coral-ink">{chain.error}</p>}
         </aside>
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:col-start-1 lg:row-start-2">
+          <Thesis m={m} />
+          <Holders m={m} />
+          {m.context && <Context ctx={m.context} />}
+        </div>
       </div>
     </>
   )
@@ -304,7 +304,7 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
   const uriIsLink = !!uri && /^https?:\/\//.test(uri) && !isBlockedLink(uri)
   return (
     <Panel className="px-5 py-5">
-      <h2 className="text-[15px] font-medium">Proposed result</h2>
+      <h2 className="text-[15px] font-medium">{status === "settled" || status === "refunding" ? "Result" : "Proposed result"}</h2>
       <p className="mt-2 font-heading text-[17px] font-medium">{outcomeWords(m.kind, outcome)}</p>
       {status === "proposed" && endsAt && (
         <p className="mt-1 text-sm">

@@ -18,6 +18,7 @@ export function WalletPage() {
   const account = useWallet((s) => s.account)
   const chainId = useWallet((s) => s.chainId)
   const walletName = useWallet((s) => s.walletName)
+  const announced = useWallet((s) => s.wallets.length)
   const connect = useWallet((s) => s.connect)
   const switchChain = useWallet((s) => s.switchChain)
   const busy = useWallet((s) => s.busy)
@@ -43,7 +44,7 @@ export function WalletPage() {
               <p className="num mt-0.5 text-sm break-all">{account}</p>
             </>
           ) : (
-            <p className="mt-2 text-sm text-muted-foreground">{hasAnyWallet() ? "Your browser has a wallet. Connect it to stake." : "No browser wallet found. Install one, such as MetaMask or Rabby, then reload."}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{announced > 0 || hasAnyWallet() ? "Your browser has a wallet. Connect it to stake." : "No browser wallet found. Install one, such as MetaMask or Rabby, then reload."}</p>
           )}
           <Button className="mt-4 w-full" size="lg" disabled={account !== null} onClick={() => connect()}>
             {account ? "Connected" : "Connect wallet"}

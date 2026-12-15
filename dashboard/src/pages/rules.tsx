@@ -89,26 +89,40 @@ export function RulesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Share of holders</TableHead>
+                  <TableHead>
+                    Share<span className="hidden sm:inline"> of holders</span>
+                  </TableHead>
                   <TableHead>Window</TableHead>
                   <TableHead className="text-right">Yes rate</TableHead>
-                  <TableHead className="text-right">Yes cases</TableHead>
-                  <TableHead className="text-right">Used</TableHead>
+                  <TableHead className="text-right">
+                    Yes<span className="hidden sm:inline"> cases</span>
+                  </TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">Used</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {replay.data.rows.map((r) => (
                   <TableRow key={`${r.share}-${r.windowHours}`} className={r.usable ? undefined : "text-muted-foreground"}>
-                    <TableCell className="num">{r.share}</TableCell>
+                    <TableCell className="num">
+                      {r.share}
+                      {!r.usable && <span className="sr-only">, not used: too few cases</span>}
+                    </TableCell>
                     <TableCell className="num">{r.windowHours} h</TableCell>
                     <TableCell className="num text-right">{r.yesPct === null ? "–" : `${r.yesPct.toFixed(0)}%`}</TableCell>
                     <TableCell className="num text-right">{r.yesCount === null ? r.sample : `${r.yesCount} of ${r.sample}`}</TableCell>
-                    <TableCell className="text-right">{r.usable ? <Pill tone="ok">Used</Pill> : <Pill tone="pending">Too few cases</Pill>}</TableCell>
+                    <TableCell className="hidden text-right sm:table-cell">{r.usable ? (
+                        <Pill tone="ok">Used</Pill>
+                      ) : (
+                        <Pill tone="pending">
+                          Too few<span className="hidden sm:inline">&nbsp;cases</span>
+                        </Pill>
+                      )}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
+          {replay.data && replay.data.rows.some((r) => !r.usable) && <p className="mt-3 text-[13px] text-muted-foreground sm:hidden">Grey rows have fewer than {MIN_SAMPLE} cases and are not used.</p>}
         </div>
       </Panel>
     </div>
