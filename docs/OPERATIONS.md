@@ -72,6 +72,10 @@ Use this when the responder cannot run (server down, Centaur down for longer tha
 
 A wrong-but-unchallenged proposal cannot be reversed after the window. The only other lever is `pause`, which affects Open markets only.
 
+## Deadlines the contract enforces
+
+`RESOLVE_TIMEOUT` is 7 days. `propose` reverts once 7 days have passed since `closesAt`, and `resolveChallenge` reverts once 7 days have passed since `challengeEndsAt`. After that, anyone can call `expire(id)`: the market goes to Refunding and a challenger gets the bond back without a reward. `refund` runs the same check first. `expire` works while paused. So a silent proposer delays refunds by at most 7 days; it cannot lock stakes.
+
 ## Restarts and state
 
 State lives on chain plus `server/data/`. On start the server rebuilds the market list from contract events. `server/data/markets/` holds the opening holders; without that file for a market, the proposer proposes `Invalid` ("Opening holders were not recorded by this server"), so back up `server/data/` on a host. `server/data/replay.json` is committed; the rest of `server/data/` is gitignored.
