@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react"
 
 export default defineConfig({
   plugins: [react()],
-  resolve: { alias: { "@": path.resolve(__dirname, "src") } },
+  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src"), "@contracts": path.resolve(import.meta.dirname, "../contracts") } },
   test: {
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
