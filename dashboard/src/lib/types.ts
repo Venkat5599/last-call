@@ -1,0 +1,64 @@
+/** Shapes served by the Last Call server (docs/BUILD.md, "Server HTTP API"). */
+
+export type MarketStatus = "open" | "proposed" | "challenged" | "settled" | "refunding"
+export type MarketOutcome = "yes" | "no" | "invalid"
+
+export type MarketView = {
+  id: number
+  thesisId: number
+  kind: "backers" | "reason"
+  asset: string
+  title: string
+  side: "long" | "short"
+  question: string
+  openingHolders: number
+  threshold: number
+  closesAt: string
+  holdersNow: number | null
+  estimate: { pct: number; reasons: string[] } | null
+  pool: { yes: string; no: string }
+  status: MarketStatus
+  outcome: MarketOutcome | null
+  challengeEndsAt: string | null
+}
+
+export type Citation = { title: string; url: string; publishedOn: string }
+
+export type Holder = { traderId: number; name: string; stillHolding: boolean | null }
+
+export type MarketDetail = MarketView & {
+  statement: string
+  wrongIf: string
+  mustBeTrue: string
+  crux: string | null
+  holders: Holder[]
+  context: { text: string; citations: Citation[] } | null
+  proposal: { outcome: string; answerHash: string; answerUri: string } | null
+  baseRate: { pct: number; sample: number } | null
+}
+
+export type AppConfig = {
+  chainId: number
+  rpcUrl: string
+  lastCall: `0x${string}`
+  token: `0x${string}`
+  challengeWindowSec: number
+}
+
+export type Health = {
+  ok: boolean
+  chainId: number
+  lastCall: string
+  centaur: "ok" | "error"
+  lastOpenRun: string | null
+  lastProposeRun: string | null
+}
+
+/** One (K, W) cell of the replay. The server's field names are normalised in replay.ts. */
+export type ReplayRow = {
+  share: string // K as a share of N, e.g. "1/4"
+  windowHours: number
+  yesPct: number | null // 0..100, null when the server gave no rate
+  sample: number
+  usable: boolean
+}
