@@ -34,6 +34,7 @@ cleanup() {
   if [ -n "$PIDS" ]; then
     say ""
     say "stopping:$NAMES"
+    exec 2>/dev/null # hide the shell's "Terminated" job notices
     local p
     for p in $PIDS; do kill -TERM -- "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null || true; done
     sleep 1
@@ -117,11 +118,19 @@ if [ -f "$ROOT/dashboard/package.json" ]; then
     ensure_node_modules "$ROOT/dashboard" || die "npm install failed in dashboard/"
     (
       cd "$ROOT/dashboard"
-      VITE_API_BASE="http://localhost:$API_PORT" exec npx vite --port "$DASH_PORT" --strictPort --host 127.0.0.1
+      # DASH_BYPASS_LOCK=1 lets this run next to another Vite dev server of the same project.
+      if [ "${DASH_BYPASS_LOCK:-0}" = 1 ]; then set -- --bypass-lock; else set --; fi
+      VITE_API_BASE="http://localhost:$API_PORT" exec npx vite --port "$DASH_PORT" --strictPort --host 127.0.0.1 "$@"
     ) >"$LOGS/dashboard.log" 2>&1 &
     PIDS="$PIDS $!"
     NAMES="$NAMES dashboard"
-    if wait_http "http://127.0.0.1:$DASH_PORT/app/" 45; then DASH_STATUS="ok"; else DASH_STATUS="not answering; see .dev/dashboard.log"; fi
+    if wait_http "http://127.0.0.1:$DASH_PORT/app/" 45; then
+      DASH_STATUS="ok"
+    elif grep -q "another Vite dev process" "$LOGS/dashboard.log" 2>/dev/null; then
+      DASH_STATUS="another Vite dev server runs for dashboard/; stop it or rerun with DASH_BYPASS_LOCK=1"
+    else
+      DASH_STATUS="not answering; see .dev/dashboard.log"
+    fi
   fi
 else
   DASH_STATUS="dashboard/package.json not found"
