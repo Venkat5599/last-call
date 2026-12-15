@@ -80,6 +80,16 @@ function stakeOf(uint256 marketId, address who) external view returns (uint256 y
 function marketCount() external view returns (uint256);
 ```
 
+Additions in the built contract (nothing above was renamed):
+
+- `function settle(uint256 marketId) external;` anyone, `Proposed` and window passed. Same settlement `claim`/`refund` run first; lets a market show as settled before anyone claims.
+- Views: `feePool()`, `paused()`, `claimed(id, who)`, `payouts(id)`, plus the role and constant getters. `TestToken.nextFaucetAt(address)` and `lastFaucetAt(address)`.
+- Market ids start at 0.
+- `MAX_STAKE_PER_WALLET` counts both sides of one market together. `MAX_POOL` applies to each side (yes pool, no pool).
+- While paused, `openMarket` and `propose` revert too, so a pause cannot be cut short by a proposal. Claims, refunds, challenges and `resolveChallenge` still work.
+- If the winning pool is 0 the market goes to `Refunding`. `Outcome.Invalid` settles with status `Settled` and stakers use `refund`.
+- Errors are custom errors (see `contracts/abi/LastCall.json`).
+
 Constants (design limits, may be constructor args): `MAX_STAKE_PER_WALLET = 100e18`, `MAX_POOL = 5_000e18`, `CHALLENGE_WINDOW = 2 hours` (constructor arg so tests and the demo can use minutes), `CHALLENGE_BOND = 10e18`, `FEE_BPS = 200`.
 
 Settlement: parimutuel. Winners share `losingPool - fee` pro rata on top of their stake. If the winning pool is 0, everyone is refunded. Challenge confirmed: bond goes to the fee pool, market settles with the proposed outcome. Challenge upheld (`confirmed = false`): market goes to Refunding, challenger gets the bond back plus a reward of up to the fee pool balance (capped at `CHALLENGE_BOND`).
