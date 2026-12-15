@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#e6e4fa"/>
+      <stop offset="1" stop-color="#b9c6ec"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#sky)"/>
+  <!-- ticket -->
+  <path d="M96 98 a34 34 0 0 1 34 -34 h940 a34 34 0 0 1 34 34 v152 a26 26 0 0 0 0 52 v230 a34 34 0 0 1 -34 34 h-940 a34 34 0 0 1 -34 -34 v-230 a26 26 0 0 0 0 -52 z" fill="#fd8c78"/>
+  <!-- stopwatch mark -->
+  <g transform="translate(150 118)" fill="none" stroke="#0b1a4a" stroke-width="5" stroke-linecap="round">
+    <circle cx="22" cy="26" r="18"/>
+    <path d="M22 26l7-9"/>
+    <path d="M15 3h14"/>
+  </g>
+  <text x="206" y="156" font-family="Instrument Sans, Inter, Helvetica, Arial, sans-serif" font-size="40" font-weight="500" fill="#0b1a4a" letter-spacing="-1">Last Call</text>
+  <text x="150" y="290" font-family="Instrument Sans, Inter, Helvetica, Arial, sans-serif" font-size="64" font-weight="400" fill="#0b1a4a" letter-spacing="-2">Will a trader's call hold,</text>
+  <text x="150" y="368" font-family="Instrument Sans, Inter, Helvetica, Arial, sans-serif" font-size="64" font-weight="400" fill="#0b1a4a" letter-spacing="-2">and will its <tspan fill="#1d43cc" font-style="italic">backers</tspan> stay?</text>
+  <text x="150" y="458" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" fill="#0b1a4a">Stake test tokens. Centaur's record settles it.</text>
+  <text x="150" y="498" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" fill="#0b1a4a">Every result waits 2 hours for a challenge.</text>
+</svg>
