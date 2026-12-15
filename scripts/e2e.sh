@@ -316,7 +316,18 @@ fi
 
 # ---------------------------------------------------------------- 9. answer hash
 if [ "$PROPOSED_BY" = server ]; then
-  if curl -fsS --max-time 10 "$API/api/markets/$MID/answer" -o "$WORK/answer.json"; then
+  # The server's event index catches the Proposed event on its next chain poll; allow a few seconds.
+  got_answer=0
+  i=0
+  while [ "$i" -lt 20 ]; do
+    if curl -fsS --max-time 5 "$API/api/markets/$MID/answer" -o "$WORK/answer.json" 2>/dev/null; then
+      got_answer=1
+      break
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ "$got_answer" = 1 ]; then
     GOT="$(cast keccak "0x$(python3 -c 'import sys; print(open(sys.argv[1],"rb").read().hex())' "$WORK/answer.json")")"
     ANS_OUT="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("outcome"), "closed", d.get("closed"), "of", len(d.get("holders") or []))' "$WORK/answer.json")"
     if [ "$(printf '%s' "$GOT" | tr 'A-F' 'a-f')" = "$(printf '%s' "$ANSWER_HASH" | tr 'A-F' 'a-f')" ]; then
