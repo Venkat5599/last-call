@@ -59,9 +59,13 @@ export function questionFor(m: MarketOnChain, windowHours: number | null): strin
   return `Will at least ${m.threshold} of ${m.openingHolders} holders close before ${utcLabel(m.closesAt)}?`;
 }
 
-/** Outcome shown to people: the proposed outcome; a refunding market shows "invalid" (everyone refunded). */
-export function outcomeOf(m: MarketOnChain): MarketView["outcome"] {
-  if (m.status === 4) return "invalid";
+/**
+ * Outcome shown to people: the proposed outcome. A market refunded because a challenge was upheld,
+ * or because it was paused before any proposal, shows "invalid". A market refunded only because
+ * nobody staked on the winning side keeps its outcome.
+ */
+export function outcomeOf(m: MarketOnChain, challengeConfirmed?: boolean): MarketView["outcome"] {
+  if (m.status === 4 && (m.proposed === 0 || challengeConfirmed === false)) return "invalid";
   return OUTCOMES[m.proposed] ?? null;
 }
 
@@ -147,7 +151,7 @@ export class Views {
       estimate: this.estimateOf(m),
       pool: { yes: formatUnits(m.yesPool, 18), no: formatUnits(m.noPool, 18) },
       status: STATUS[m.status],
-      outcome: outcomeOf(m),
+      outcome: outcomeOf(m, this.d.index.resolutions.get(m.id)),
       challengeEndsAt: m.challengeEndsAt ? iso(m.challengeEndsAt) : null,
     };
   }

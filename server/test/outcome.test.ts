@@ -37,3 +37,18 @@ describe("reason outcome", () => {
     expect(reasonOutcome(d, 7, close)).toBe("no");
   });
 });
+
+import { outcomeOf } from "../src/api/views.js";
+describe("outcome shown in the API", () => {
+  const m = (status: number, proposed: number) => ({ status, proposed }) as any;
+  it("keeps the outcome when refunded only for an empty winning pool", () => {
+    expect(outcomeOf(m(4, 2), true)).toBe("no");
+    expect(outcomeOf(m(4, 2), undefined)).toBe("no");
+  });
+  it("shows invalid for an upheld challenge or a pause before proposal", () => {
+    expect(outcomeOf(m(4, 2), false)).toBe("invalid");
+    expect(outcomeOf(m(4, 0))).toBe("invalid");
+    expect(outcomeOf(m(0, 0))).toBeNull();
+    expect(outcomeOf(m(3, 3), true)).toBe("invalid");
+  });
+});
