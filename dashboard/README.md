@@ -1,0 +1,39 @@
+# Last Call dashboard
+
+The app served at `/app/`: markets, market detail, results, how it settles, wallet. It reads the server API and the chain; it holds no data of its own. Test tokens only.
+
+## Run
+
+```bash
+npm install
+cp .env.example .env        # VITE_API_BASE, default http://localhost:8787
+npm run dev                 # http://localhost:5173/app/
+npm run build               # dist/, base path /app/
+npm test                    # vitest + Testing Library, fixtures live in tests/ only
+npm run typecheck
+```
+
+The contract ABIs are read from `../contracts/abi/*.json` at build time; `tests/lib.test.ts` checks the typed fragments in `src/lib/abi.ts` against them.
+
+## Where things come from
+
+| On screen | Source |
+|---|---|
+| Questions, theses, holders, estimate, citations, replay | Server API (`/api/markets`, `/api/markets/:id`, `/api/replay`) |
+| Pools, status, answer hash, your stake, balance, caps, bond, fee | The chain, through a viem public client built from `/api/config` |
+| "Check the answer" | `/api/markets/:id/answer`, hashed with keccak256 in the browser and compared with `markets(id).answerHash` |
+
+Every write is simulated first, so a refusal shows the contract's reason in plain words and costs nothing. Approvals are for the exact amount.
+
+## Checking it without the server
+
+`e2e/fixture-server.mjs` starts anvil on :8555, deploys the contracts from `contracts/out`, opens four markets and serves a stand-in API on :8788. `e2e/test-wallet.js` is an injected EIP-1193 wallet that relays to that anvil. Both are for local visual checks only and are never imported by `src/`.
+
+```bash
+node e2e/fixture-server.mjs
+VITE_API_BASE=http://localhost:8788 npm run dev
+```
+
+## Credits
+
+UI primitives in `src/components/ui` come from the shadcn dashboard template (MIT, see `LICENSE-template`), built on base-ui. Fonts: Inter, Instrument Sans and Geist Mono (SIL Open Font License). Libraries: React, Vite, Tailwind CSS, viem, zustand, lucide-react, html-to-image.
