@@ -74,7 +74,7 @@ export function Countdown({ to, done = "Closed", prefix = "Closes in" }: { to: s
   return (
     <span>
       <span className="text-muted-foreground">{prefix} </span>
-      <span className="num">{duration(left)}</span>
+      <span className="tabular-nums">{duration(left)}</span>
     </span>
   )
 }

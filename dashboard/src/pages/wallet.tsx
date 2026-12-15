@@ -31,7 +31,7 @@ export function WalletPage() {
   const faucetBlock = faucetRule({ connected: w.connected, rightChain: w.rightChain, chainName: want ? chainName(want) : "the app's chain", configured: config !== null, nextAtMs: nextFaucetAt, now })
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader title="Wallet" sentence="Connect a browser wallet, get free test tokens, and claim or refund your stakes." />
       {configError && !config && <ApiNotice error={new Error(configError)} />}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
@@ -187,9 +187,8 @@ function MyStakes() {
                     <Button size="sm" variant="outline" disabled={refund !== null || busy !== null} onClick={() => actions.refund(m.id)} title={refund ?? undefined}>
                       Refund
                     </Button>
-                    <span className="text-[13px] text-muted-foreground md:hidden">{claim ?? ""}</span>
                   </div>
-                  {claim !== null && refund !== null && <p className="hidden text-[13px] text-muted-foreground md:col-span-2 md:block">{status === "open" ? "Open: nothing to claim yet" : claim}</p>}
+                  {claim !== null && refund !== null && <p className="text-[13px] text-muted-foreground md:col-span-2">{status === "open" ? "Still open: nothing to claim yet" : claim}</p>}
                 </li>
               )
             })}

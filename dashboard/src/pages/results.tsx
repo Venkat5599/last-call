@@ -15,7 +15,7 @@ export function ResultsPage() {
   const list = useLoad((s) => api.markets("all", s), "markets-all", 30_000)
   const rows = (list.data ?? []).filter((m) => m.status === "settled" || m.status === "refunding").sort((a, b) => new Date(b.closesAt).getTime() - new Date(a.closesAt).getTime())
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader title="Results" sentence="Settled and refunded markets, with who held at open and who still held at the last read." />
       {list.error && <ApiNotice error={list.error} onRetry={list.reload} />}
       {list.loading && !list.data && !list.error && <SkeletonRows rows={2} h="h-64" />}

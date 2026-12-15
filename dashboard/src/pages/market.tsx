@@ -25,7 +25,7 @@ export function MarketPage() {
   const chain = useMarketChain(id)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <a href={href("markets")} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors duration-(--dur-micro) hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden="true" />
         All markets
@@ -55,14 +55,17 @@ function Detail({ m, chain }: { m: MarketDetail; chain: MarketChainState }) {
         <h1 className="max-w-[40ch] font-heading text-[28px] leading-tight font-medium tracking-[-0.01em] text-pretty">{m.question}</h1>
       </header>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="grid min-w-0 gap-6">
+      {/* Phones: the numbers, then the action, then the details. Desktop: the action stays in a side column. */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <Glance m={m} yes={yes} no={no} status={status} />
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:col-start-1 lg:row-start-2">
           <Thesis m={m} />
           <Holders m={m} />
           {m.context && <Context ctx={m.context} />}
         </div>
-        <aside className="grid min-w-0 gap-6 lg:sticky lg:top-4">
+        <aside className="grid min-w-0 grid-cols-1 gap-6 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {status === "open" ? <StakePanel m={m} chain={chain} yes={yes} no={no} /> : <ProposalPanel m={m} chain={chain} status={status} />}
           <PayoutPanel m={m} chain={chain} status={status} />
           <MarketTxs id={m.id} />
@@ -94,11 +97,9 @@ function Glance({ m, yes, no, status }: { m: MarketDetail; yes: bigint; no: bigi
           </p>
         </div>
         <div>
-          <p className="text-[13px] text-muted-foreground">{status === "open" ? "Staking closes" : "Closed"}</p>
-          <p className="mt-1 text-[20px] leading-tight">
-            <Countdown to={m.closesAt} prefix="in" />
-          </p>
-          <p className="mt-2 text-[13px] text-muted-foreground">{when(m.closesAt)}</p>
+          <p className="text-[13px] text-muted-foreground">{status === "open" ? "Staking closes" : "Staking closed"}</p>
+          <p className="mt-1 text-[20px] leading-tight">{status === "open" ? <Countdown to={m.closesAt} prefix="in" /> : when(m.closesAt)}</p>
+          {status === "open" && <p className="mt-2 text-[13px] text-muted-foreground">{when(m.closesAt)}</p>}
         </div>
       </div>
       {m.estimate && m.estimate.reasons.length > 0 && (
@@ -325,7 +326,7 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
       {(status === "proposed" || status === "challenged") && (
         <div className="mt-4 border-t pt-4">
           <Button variant="outline" className="w-full" size="lg" disabled={block !== null || busy !== null} onClick={() => limits && actions.challenge(m.id, limits.challengeBond)}>
-            {busy ?? `Challenge with a ${limits ? tokens(limits.challengeBond) : ""} token bond`}
+            {busy ?? `Challenge with a ${limits ? tokens(limits.challengeBond) : ""} test token bond`}
           </Button>
           <Reason text={block ?? "If a fresh read disagrees, everyone is refunded and you get the bond back plus a reward. If it agrees, you lose the bond."} />
         </div>
@@ -383,6 +384,8 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
   const fee = useConfig((s) => s.limits?.feeBps)
   const w = useWalletCtx()
   if (status === "open" && !chain.paused) return null
+  // A connected wallet with nothing staked here has nothing to claim or refund; the panel would only add noise.
+  if (w.connected && chain.mine && chain.mine.yes + chain.mine.no === 0n) return null
   const ctx = {
     connected: w.connected,
     rightChain: w.rightChain,

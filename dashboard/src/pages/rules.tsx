@@ -8,7 +8,7 @@ import { useLoad } from "@/lib/hooks"
 import { MIN_SAMPLE } from "@/lib/replay"
 
 const STEPS: { title: string; body: string }[] = [
-  { title: "Open", body: "The server picks a call with 6 to 50 backers and counts how many hold a position on its side. That count, the line (how many must leave for yes) and the window are written on chain before anyone stakes." },
+  { title: "Open", body: "The server picks a call with at most 50 backers, at least 6 of whom hold a position on its side, and counts them. That count, the line (how many must leave for yes) and the window are written on chain before anyone stakes." },
   { title: "Estimate", body: "An agent posts its estimate of yes with up to three short reasons. It starts from the replay below. It can post estimates and nothing else; it never stakes or moves tokens." },
   { title: "Stake", body: "Anyone stakes test tokens on yes or no until the window ends. There is a cap per wallet and a cap per market." },
   { title: "Close and propose", body: "At the end of the window the server reads Centaur again. An opening holder counts as left if they no longer hold on the call's side. Yes wins if at least the line left. The full answer is stored and its hash goes on chain." },
@@ -28,7 +28,7 @@ export function RulesPage() {
   const window = useConfig((s) => s.config?.challengeWindowSec)
   const replay = useLoad((s) => api.replay(s), "replay", 0)
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader title="How it settles" sentence="Every rule is fixed when a market opens. Nobody at Last Call decides the result; Centaur's record does, and anyone can check it." />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel>
@@ -45,7 +45,7 @@ export function RulesPage() {
             ))}
           </ol>
         </Panel>
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           <Panel>
             <PanelHead title="Limits in the contract" aside={limits?.fromSpec ? "design values" : undefined} />
             <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-5 pt-3 pb-5 text-sm">

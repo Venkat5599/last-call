@@ -39,6 +39,7 @@ describe("formats", () => {
     expect(duration(90_000)).toBe("1 min 30 s")
     expect(duration(3 * 3600_000 + 5 * 60_000)).toBe("3 h 5 min")
     expect(duration(-5)).toBe("0 s")
+    expect(duration(3600_000)).toBe("1 h")
   })
 })
 

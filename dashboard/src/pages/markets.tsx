@@ -21,7 +21,7 @@ export function MarketsPage() {
   const rows = (list.data ?? []).filter(current.match).sort((a, b) => new Date(a.closesAt).getTime() - new Date(b.closesAt).getTime())
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader title="Markets" sentence="Each market asks whether a call's own backers keep their positions. Stake test tokens on yes or no." />
       <div role="tablist" aria-label="Market status" className="flex gap-1 border-b">
         {TABS.map((t) => {
