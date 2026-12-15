@@ -16,3 +16,7 @@ server/data/answers/
 server/data/markets/
 server/data/estimates/
 server/data/state/
+
+# local run and e2e scratch (scripts/dev.sh, scripts/e2e.sh)
+.dev/
+.e2e/
