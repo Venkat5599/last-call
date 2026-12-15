@@ -1,0 +1,130 @@
+import type { Hex } from "viem";
+import { storeAnswer, type Answer } from "../core/answer.js";
+import { OUTCOME } from "../chain/abi.js";
+import type { MarketOnChain } from "../chain/viem.js";
+import { buildAnswer, recomputeAtClose } from "./settle.js";
+import { RETRY_LIMIT_MS, type Ctx } from "./context.js";
+
+const toCode = (o: "yes" | "no" | "invalid") => (o === "yes" ? OUTCOME.Yes : o === "no" ? OUTCOME.No : OUTCOME.Invalid);
+const codeName = (c: number) => (c === OUTCOME.Yes ? "yes" : c === OUTCOME.No ? "no" : c === OUTCOME.Invalid ? "invalid" : null);
+
+function failKey(ctx: Ctx, task: string, id: number) {
+  return `${ctx.chain.lastCall.toLowerCase()}:${task}:${id}`;
+}
+
+/** Remember the first failure; return how long it has been failing (ms). */
+function noteFailure(ctx: Ctx, key: string, now: number): { since: string; ms: number } {
+  const s = ctx.store.updateState((st) => {
+    st.failures[key] ??= new Date(now).toISOString();
+  });
+  const since = s.failures[key];
+  return { since, ms: now - Date.parse(since) };
+}
+function clearFailure(ctx: Ctx, key: string) {
+  ctx.store.updateState((st) => {
+    delete st.failures[key];
+  });
+}
+
+export function answerUri(ctx: Ctx, id: number) {
+  return `${ctx.publicBaseUrl}/api/markets/${id}/answer`;
+}
+
+/** Propose one market. Centaur failures retry (next run) for up to 1 hour, then propose Invalid. */
+export async function proposeMarket(ctx: Ctx, m: MarketOnChain, now = Date.now()): Promise<{ outcome: string; hash: Hex } | null> {
+  const key = failKey(ctx, "propose", m.id);
+  const base = { chainId: ctx.chain.chainId, lastCall: ctx.chain.lastCall };
+  let answer: Answer;
+  try {
+    answer = await buildAnswer(ctx.centaur, m, ctx.store.getMeta(m.id), base);
+  } catch (e) {
+    const f = noteFailure(ctx, key, now);
+    const msg = (e as Error).message;
+    if (f.ms < RETRY_LIMIT_MS) {
+      ctx.log(`proposer: market ${m.id}: Centaur read failed (${msg}); retrying, failing since ${f.since}`);
+      return null;
+    }
+    answer = {
+      kind: "unreachable",
+      marketId: m.id,
+      thesisId: m.thesisId,
+      ...base,
+      readAt: new Date(now).toISOString(),
+      closesAt: new Date(m.closesAt * 1000).toISOString(),
+      firstFailureAt: f.since,
+      lastError: msg.replace(/x-api-key\S*/gi, ""),
+      outcome: "invalid",
+      note: "Centaur could not be read for 1 hour after close. Refund.",
+    };
+  }
+  const { hash } = storeAnswer(ctx.dataDir, answer);
+  await ctx.chain.propose(m.id, toCode(answer.outcome), hash, answerUri(ctx, m.id));
+  clearFailure(ctx, key);
+  ctx.log(`proposer: market ${m.id} proposed ${answer.outcome} (${hash})`);
+  return { outcome: answer.outcome, hash };
+}
+
+/** Proposer job: every market still Open past closesAt (chain time). */
+export async function runProposer(ctx: Ctx): Promise<number[]> {
+  const done: number[] = [];
+  try {
+    await ctx.index.sync();
+    const nowSec = await ctx.chain.now();
+    for (const m of ctx.index.list()) {
+      if (m.status !== 0 || nowSec < m.closesAt) continue;
+      try {
+        if (await proposeMarket(ctx, m)) done.push(m.id);
+      } catch (e) {
+        ctx.log(`proposer: market ${m.id} failed: ${(e as Error).message}`);
+      }
+    }
+  } finally {
+    ctx.store.updateState((s) => (s.lastProposeRun = new Date().toISOString()));
+  }
+  return done;
+}
+
+const busy = new Set<number>();
+
+/** Challenge responder: re-read Centaur, recompute, confirm when it matches the proposal. */
+export async function respondToChallenge(ctx: Ctx, m: MarketOnChain, now = Date.now()): Promise<boolean | null> {
+  if (m.status !== 2 || busy.has(m.id)) return null;
+  busy.add(m.id);
+  const key = failKey(ctx, "challenge", m.id);
+  try {
+    const proposed = codeName(m.proposed);
+    let fresh: "yes" | "no" | "invalid";
+    let note: string;
+    try {
+      const r = await recomputeAtClose(ctx.centaur, m, ctx.store.getMeta(m.id));
+      fresh = r.outcome;
+      note = r.note;
+    } catch (e) {
+      const f = noteFailure(ctx, key, now);
+      if (f.ms < RETRY_LIMIT_MS) {
+        ctx.log(`responder: market ${m.id}: Centaur read failed (${(e as Error).message}); retrying`);
+        return null;
+      }
+      fresh = "invalid";
+      note = "Centaur could not be read for 1 hour";
+    }
+    const confirmed = fresh === proposed;
+    await ctx.chain.resolveChallenge(m.id, confirmed);
+    clearFailure(ctx, key);
+    ctx.log(`responder: market ${m.id} proposed ${proposed}, fresh read ${fresh} (${note}): ${confirmed ? "confirmed" : "upheld"}`);
+    return confirmed;
+  } finally {
+    busy.delete(m.id);
+  }
+}
+
+export async function runResponder(ctx: Ctx): Promise<void> {
+  for (const m of ctx.index.list()) {
+    if (m.status !== 2) continue;
+    try {
+      await respondToChallenge(ctx, m);
+    } catch (e) {
+      ctx.log(`responder: market ${m.id} failed: ${(e as Error).message}`);
+    }
+  }
+}
