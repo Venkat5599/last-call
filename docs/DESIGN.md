@@ -6,11 +6,11 @@
 
 | Part | Job | Holds |
 |---|---|---|
-| Web app | Lists open markets, lets people stake, shows share cards | Nothing secret |
-| Market service | Opens a market for each new thesis, serves market pages | The Centaur API key (server only) |
-| Pricing agent | Posts opening odds with plain-words reasons | A key that can call `postPrice` only |
-| Settlement service | Receives `thesis.ended`, writes the verdict on-chain | The webhook secret and the settler key |
-| Market contract | Holds stakes, enforces caps, pays out | Test tokens |
+| Web app | Lists open markets, takes stakes, shows share cards | Nothing secret |
+| Market service | Opens Backers and Reason markets, records opening counts, serves market pages | The Centaur API key (server only) |
+| Pricing agent | Posts an estimate with plain-words reasons | A key that can call `postEstimate` only |
+| Settlement service | Reads the result from Centaur, proposes it on-chain, answers challenges with a fresh read | The webhook secret and the proposer key |
+| Market contract | Holds parimutuel pools, enforces caps, runs the challenge window, pays out | Test tokens |
 
 The browser never talks to Centaur. Only the server holds the API key and the webhook secret.
 
@@ -18,33 +18,41 @@ The browser never talks to Centaur. Only the server holds the API key and the we
 
 ```mermaid
 flowchart LR
-  C[Centaur API v2] -->|new theses| M[Market service]
-  M -->|openMarket| K[(Market contract)]
+  C[Centaur API v2] -->|live theses, backers| M[Market service]
+  M -->|openMarket + opening count| K[(Market contract)]
   C -->|signals| P[Pricing agent]
-  P -->|postPrice + reasons| K
+  P -->|postEstimate + reasons| K
   U[People] -->|stake| K
-  C -->|thesis.ended webhook| S[Settlement service]
-  S -->|settle: verdict, sources, hash| K
-  K -->|payouts| U
+  C -->|backers at close / thesis.ended| S[Settlement service]
+  S -->|propose: outcome, hash, link| K
+  X[Anyone] -->|challenge + bond| K
+  K -->|challenge| S
+  S -->|fresh read: confirm or reverse| K
+  K -->|payouts or refunds| U
 ```
 
 ## Centaur reads
 
 - `GET /v2/theses` (limit 50 per page) to find live theses, with `assetId` on each item.
-- `GET /v2/theses/{id}?backerLimit=50` for backers and each backer's current holding side.
+- `GET /v2/theses/{id}?backerLimit=50`: `backers.items[].holding.direction` is each backer's current side; `backers.total` says whether the page was truncated. A Backers market only opens on theses whose backers fit in one fully read page, so the count is exact.
 - `GET /v2/assets?assetIds=` to resolve asset names; a thesis carries no symbol.
-- `thesis.ended` webhooks for settlement (needs a partner account).
-- Asset ids are not permanent, so the market stores the thesis id, never only the asset id.
+- `thesis.ended` webhooks for Reason markets (needs a partner account), with a scheduled check as backup.
+- Asset ids are not permanent, so markets store the thesis id, never only the asset id.
 
 ## The contract
 
-- `openMarket(thesisId, closesAt)`: only the market service.
-- `postPrice(marketId, odds)`: only the pricing agent key; it cannot stake or withdraw.
+- `openMarket(thesisId, kind, openingCount, closesAt)`: only the market service.
+- `postEstimate(marketId, estimate)`: only the pricing agent key; it cannot stake or withdraw.
 - `stake(marketId, side, amount)`: anyone; reverts above the per-wallet or per-market cap, after close, or while paused.
-- `settle(marketId, outcome, verdictHash, sourcesUri)`: only the settler key; one time per market.
-- `refund(marketId)`: when the outcome is "cannot judge" or the market is paused.
+- `propose(marketId, outcome, answerHash, answerUri)`: only the proposer key; once per market; starts the 2-hour challenge window.
+- `challenge(marketId)`: anyone, with a bond, during the window.
+- `resolveChallenge(marketId, confirmed)`: only the settlement service, after a fresh read. Reversed means refund everyone and reward the challenger; confirmed means the bond is lost.
+- `claim(marketId)`: after the window, winners take their parimutuel share.
+- `refund(marketId)`: when the outcome cannot be judged, a challenge succeeds, or the market is paused.
 - `pause()`: freezes staking everywhere and enables refunds.
 
 ## Pricing agent
 
-Inputs, all from Centaur: share of backers still holding, backers who left in the last 24 hours, whether an opposing thesis exists and how many back it, and the trader's 30-day record. Output: odds plus up to three plain sentences naming those inputs. It posts once when a market opens and may update while staking is open. Before any odds are shown to people, the rule is replayed over 90 days of ended theses and the result is published, good or bad.
+Inputs, all from Centaur: the share of backers still holding, backers who left in the last 24 hours, whether an opposing thesis exists and how many back it, and the trader's 30-day record. Output: an estimate plus up to three plain sentences naming those inputs.
+
+The estimate is information, not a price: stakes go into parimutuel pools, so the agent never sets what anyone pays. Before any estimate is shown, the rule is replayed over the last 90 days of Centaur history (the most `/events` returns) and the result is published, good or bad. If the replay is weak, the estimate is labelled as such.
