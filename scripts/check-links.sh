@@ -4,7 +4,8 @@
 #     Excluded on purpose: the filter code that blocks such links (dashboard/src/lib/api.ts,
 #     server/src/core/citations.ts), test files and fixtures (they carry blocked links to prove
 #     the filter works), and vendored contracts/lib/.
-#  2. No personal names: the pattern below fails anywhere in the tree except node_modules/ and .git/.
+#  2. No personal names: the pattern below fails anywhere in the tree except node_modules/, .git/
+#     and the local run logs in .dev/ and .e2e/.
 # The patterns are assembled from pieces so this file never matches itself.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,7 +34,8 @@ else
   echo "ok: no links to X in shipped content"
 fi
 
-names="$(grep -rIEin --exclude-dir=node_modules --exclude-dir=.git "$NAME_RE" . 2>/dev/null || true)"
+# .dev/ and .e2e/ are local, gitignored run logs that contain absolute paths.
+names="$(grep -rIEin --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.dev --exclude-dir=.e2e "$NAME_RE" . 2>/dev/null || true)"
 if [ -n "$names" ]; then
   echo "FAIL: personal names found:"
   printf '%s\n' "$names" | cut -c1-200
