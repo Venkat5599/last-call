@@ -6,7 +6,7 @@ import { Panel, PanelHead, Pill } from "@/components/page"
 import { ApiNotice, Countdown, HoldersFigure, PoolBar, SkeletonRows, StatusPill, TxList, outcomeWords, sideWords } from "@/components/market"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { api, domainOf, isBlockedLink } from "@/lib/api"
+import { api, ApiError, domainOf, isBlockedLink } from "@/lib/api"
 import { chainName, useConfig } from "@/lib/chain"
 import { parseAmount, plural, poolToUnits, tokens, when } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
@@ -335,7 +335,7 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
   )
 }
 
-type Check = { state: "idle" } | { state: "busy" } | { state: "done"; hash: `0x${string}`; bytes: Uint8Array } | { state: "error"; message: string }
+type Check = { state: "idle" } | { state: "busy" } | { state: "done"; hash: `0x${string}`; bytes: Uint8Array } | { state: "refused" } | { state: "error"; message: string }
 
 /** Fetch the stored answer, hash its exact bytes here in the browser, compare with the chain. */
 export function AnswerCheck({ id, chainHash, apiHash }: { id: number; chainHash: `0x${string}` | null; apiHash: string | null }) {
@@ -346,7 +346,9 @@ export function AnswerCheck({ id, chainHash, apiHash }: { id: number; chainHash:
       const bytes = await api.answerBytes(id)
       setCheck({ state: "done", hash: keccak256(bytes), bytes })
     } catch (e) {
-      setCheck({ state: "error", message: (e as Error).message })
+      // The server answers 409 when its stored bytes no longer hash to the chain's value.
+      if (e instanceof ApiError && e.status === 409) setCheck({ state: "refused" })
+      else setCheck({ state: "error", message: (e as Error).message })
     }
   }
   const against = chainHash ?? (apiHash as `0x${string}` | null)
@@ -358,6 +360,12 @@ export function AnswerCheck({ id, chainHash, apiHash }: { id: number; chainHash:
       </Button>
       <div aria-live="polite">
         {check.state === "error" && <p className="mt-2 text-[13px] text-coral-ink">{check.message}</p>}
+        {check.state === "refused" && (
+          <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-coral-soft px-3 py-3 text-[13px] font-medium text-coral-ink">
+            <X className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            Mismatch: the server reports that its stored answer no longer hashes to the chain's value
+          </p>
+        )}
         {check.state === "done" && (
           <div className={cn("mt-3 rounded-xl px-3 py-3 text-[13px]", match ? "bg-success-soft" : "bg-coral-soft")}>
             <p className={cn("flex items-center gap-1.5 font-medium", match ? "text-success" : "text-coral-ink")}>

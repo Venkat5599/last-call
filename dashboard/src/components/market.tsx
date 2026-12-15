@@ -92,16 +92,19 @@ export function HoldersFigure({ now, opening, className }: { now: number | null;
 /** Loading, empty and error states for any API read. */
 export function ApiNotice({ error, onRetry }: { error: Error; onRetry?: () => void }) {
   const offline = error instanceof ApiError && error.kind === "offline"
+  const notDeployed = error instanceof ApiError && error.status === 503
   return (
     <div role="alert" className="flex items-start gap-3 rounded-2xl border bg-card px-5 py-4 text-sm">
       <AlertCircle className="mt-0.5 size-4 shrink-0 text-coral-ink" aria-hidden="true" />
       <div className="min-w-0">
-        <p className="font-medium">{offline ? "The Last Call server is not answering" : "Could not read this"}</p>
+        <p className="font-medium">{offline ? "The Last Call server is not answering" : notDeployed ? "The contracts are not deployed yet" : "Could not read this"}</p>
         <p className="mt-1 text-muted-foreground">
           {offline ? (
             <>
               It should be at <span className="num">{API_BASE}</span>. Start it with <span className="num">npm run dev</span> in the server folder; this page retries on its own.
             </>
+          ) : notDeployed ? (
+            "The server is running but has no deployment file for its chain. Deploy the contracts, then this page fills in on its own."
           ) : (
             error.message
           )}

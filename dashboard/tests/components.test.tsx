@@ -25,6 +25,11 @@ describe("ShareCard", () => {
     expect(screen.getByText("No result: everyone refunded")).toBeInTheDocument()
     expect(screen.getByText(/returned to stakers/)).toBeInTheDocument()
   })
+  it("keeps the outcome when refunded only because the winning side was empty", () => {
+    render(<ShareCard m={{ ...refunded, outcome: "no" }} />)
+    expect(screen.getByText("No: the holders stayed")).toBeInTheDocument()
+    expect(screen.getByText(/Nobody staked on that side/)).toBeInTheDocument()
+  })
   it("has no links at all", () => {
     const { container } = render(<ShareCard m={settled} />)
     expect(container.querySelectorAll("a")).toHaveLength(0)
@@ -66,6 +71,12 @@ describe("AnswerCheck", () => {
     expect(await screen.findByText(/^Match/)).toBeInTheDocument()
     expect(screen.getByText(keccak256(toBytes(answer)))).toBeInTheDocument()
   })
+  it("reports the server's 409 as a mismatch", async () => {
+    mockFetch({ "/api/markets/7/answer": () => new Response(JSON.stringify({ error: { message: "hash mismatch" } }), { status: 409 }) })
+    render(<AnswerCheck id={7} chainHash={keccak256(toBytes(answer))} apiHash={null} />)
+    fireEvent.click(screen.getByRole("button", { name: "Check the answer" }))
+    expect(await screen.findByText(/no longer hashes/)).toBeInTheDocument()
+  })
   it("reports a mismatch", async () => {
     render(<AnswerCheck id={7} chainHash={keccak256(toBytes(answer + " "))} apiHash={null} />)
     fireEvent.click(screen.getByRole("button", { name: "Check the answer" }))
@@ -98,6 +109,11 @@ describe("MarketPage", () => {
     await screen.findByRole("heading", { level: 1 })
     const btn = screen.getByRole("button", { name: /^Stake/ })
     expect(btn).toBeDisabled()
+  })
+  it("says the contracts are not deployed on a 503", async () => {
+    mockFetch({ "/api/markets/7": () => new Response("{}", { status: 503 }) })
+    render(<MarketPage />)
+    expect(await screen.findByText("The contracts are not deployed yet")).toBeInTheDocument()
   })
   it("shows the server-down notice", async () => {
     globalThis.fetch = (async () => {

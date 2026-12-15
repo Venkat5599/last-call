@@ -77,6 +77,8 @@ export function ShareCard({ m, ref }: { m: MarketView; ref?: React.Ref<HTMLDivEl
   const winning = m.outcome === "yes" ? yes : m.outcome === "no" ? no : null
   const rightShare = winning !== null && total > 0n ? Number((winning * 1000n) / total) / 10 : null
   const refunded = m.status === "refunding" || m.outcome === "invalid"
+  // Refunding with a yes/no outcome means nobody staked on the winning side (docs/BUILD.md).
+  const emptyWinner = m.status === "refunding" && (m.outcome === "yes" || m.outcome === "no")
   return (
     <div ref={ref} data-testid="share-card" className="overflow-hidden rounded-2xl border bg-card">
       <div className="flex items-center justify-between gap-3 border-b px-5 py-3 text-[13px] text-muted-foreground">
@@ -110,9 +112,11 @@ export function ShareCard({ m, ref }: { m: MarketView; ref?: React.Ref<HTMLDivEl
         )}
       </div>
       <div className={refunded ? "bg-muted px-5 py-4" : m.outcome === "yes" ? "bg-coral-soft px-5 py-4" : "bg-accent px-5 py-4"}>
-        <p className="text-[15px] font-medium">{outcomeWords(m.kind, refunded ? "invalid" : m.outcome)}</p>
+        <p className="text-[15px] font-medium">{outcomeWords(m.kind, refunded && !emptyWinner ? "invalid" : m.outcome)}</p>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          {refunded
+          {emptyWinner
+            ? `Nobody staked on that side, so ${tokens(total)} test tokens went back to stakers`
+            : refunded
             ? `${tokens(total)} test tokens returned to stakers`
             : rightShare === null
               ? `${tokens(total)} test tokens staked`
