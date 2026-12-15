@@ -133,6 +133,33 @@ type MarketDetail = MarketView & {
 };
 ```
 
+Additions pinned by the built server (nothing above was renamed):
+
+```ts
+type Candidate = {                 // GET /api/candidates
+  thesisId: number; title: string; asset: string; side: "long" | "short";
+  backers: number; holders: number;               // backers.total and N
+  k: number; windowHours: number; share: "1/4" | "1/3" | "1/2";
+  baseRate: { pct: number; sample: number };
+};
+type ReplayFile = {                // GET /api/replay
+  generatedAt: string; window: { start: string; end: string; days: number };
+  method: string[]; notes: string[]; requests: number;
+  theses: { considered: number; used: number; rebuildChecked: number; rebuildMatched: number; anomalies: number };
+  rows: { windowHours: 24 | 72 | 168; share: "1/4" | "1/3" | "1/2"; yes: number; sample: number;
+          yesPct: number | null;   // published even when unusable; null only when sample is 0
+          usable: boolean }[];     // sample >= 20; unusable rows are never used
+  alternatives: { question: string; rows: { windowHours: number; k: string; yes: number; sample: number; yesPct: number | null; usable: boolean }[] }; // fixed K, never used by the opener
+};
+```
+
+- `status` filter: `proposed` includes `challenged`; `settled` includes `refunding`. Unknown values are a 400.
+- `outcome`: the proposed outcome. A `refunding` market shows `"invalid"` when a challenge was upheld or it was paused before a proposal; refunded only because the winning pool was empty, it keeps its outcome.
+- `publishedOn` is `""` when Centaur sends `null` (seen live).
+- `/api/config` and `/api/markets/:id` answer 503 until a deployment file exists; `/api/markets` answers `[]`.
+- `/api/markets/:id/answer` answers 409 if the stored bytes do not hash to the `answerHash` on chain.
+- `reasonsHash = keccak256(utf8(JSON.stringify(reasons)))`.
+
 ## Server jobs
 
 - **Opener** (every 30 min): pick up to 3 eligible theses with no open market, compute (K, W) from the replay, call `openMarket`, then the agent posts an estimate.
