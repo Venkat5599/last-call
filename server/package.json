@@ -1,0 +1,32 @@
+{
+  "name": "last-call-server",
+  "version": "1.0.0",
+  "description": "Last Call server: Centaur reads, market jobs and HTTP API",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "test": "vitest run",
+    "replay": "tsx src/replay.ts",
+    "test:contract": "vitest run --config vitest.contract.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "dotenv": "^18.0.10",
+    "hono": "^5.0.3",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -9,3 +9,10 @@ broadcast/
 dist/
 .vercel
 *.log
+
+# server runtime data (replay.json is committed)
+server/data/cache/
+server/data/answers/
+server/data/markets/
+server/data/estimates/
+server/data/state/
