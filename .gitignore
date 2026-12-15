@@ -1,4 +1,11 @@
 .env*
+!.env.example
 node_modules/
 .DS_Store
 RESEARCH.md
+out/
+cache/
+broadcast/
+dist/
+.vercel
+*.log

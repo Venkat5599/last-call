@@ -1,0 +1,136 @@
+# Build spec
+
+The contract, the server API and the dashboard are built in parallel against this file. If a part must change, change this file in the same commit.
+
+## Layout
+
+| Folder | What | Stack |
+|---|---|---|
+| `contracts/` | `LastCall.sol`, `TestToken.sol`, tests, deploy script | Foundry (`~/.foundry/bin`), solc 0.8.30, forge-std |
+| `server/` | Centaur reads, market opener, estimate agent, proposer, challenge responder, HTTP API | Node 22+, TypeScript, Hono, viem, vitest |
+| `web/` | Landing page (static) | Exported static site, text only |
+| `dashboard/` | The app | Vite, React, TypeScript, Tailwind, viem |
+
+Chains: local `anvil` (chain id 31337) for development and end-to-end tests; Base Sepolia (chain id 84532) for the public deploy. Test tokens only, never real money.
+
+No links to X (x.com or twitter.com) anywhere: not in the UI, docs, or API output. Trader names are shown as text.
+
+## Centaur facts this build relies on (checked live, 15 Dec 2026)
+
+- Header `x-api-key`, base `https://api.centaur.io/v2`. Free key: 1,000 requests per hour. Server only.
+- `GET /theses?limit=50` returns `data.theses[]` with `id, assetId, kind, side ("long"|"short"), title, statement, horizon, mustBeTrue, wrongIf, status, backerCount, end, debate {crux, counterpartIds}`.
+- `GET /theses/{id}?backerLimit=50` returns `data.thesis`, `data.contextNote {text, checkedAt, citations[] {title,url,publishedOn}}`, and `data.backers {total, items[]}`. Each item: `traderId, traderName, holding (null or {direction, ...}), reasons[]`.
+- A backer is a **holder** when `holding?.direction === thesis.side`.
+- In a sample of 25 live theses, 18 had `backers.total <= 50` and at least 6 holders.
+- `/events` and `/positions` look back 90 days at most. `/events?types=open,close&traderIds=&assetIds=&startTime=` plus `/positions/open` rebuilds who held what, exactly.
+- Asset ids are not permanent; store the thesis id.
+- Unknown query params return 422 with `error.details`.
+
+## Market kinds
+
+### Backers market (kind 0), the main product
+
+Question: "Will at least K of this thesis's N holders close their position within W hours?"
+
+- Opens only when `backers.total <= 50` (one full page, exact count) and N >= 6.
+- K and W are set at open from the replay (below) so the historical "yes" rate for markets like it is between 30% and 70%. If no (K, W) pair does that, the thesis gets no market.
+- At close: re-read the thesis; count how many of the opening holders (by traderId) no longer hold on the thesis side. YES if that count >= K.
+
+### Reason market (kind 1)
+
+Question: "Will this reason be proven wrong before <closesAt>?"
+
+- YES if the thesis ends as proven wrong (`end` set with an invalidated outcome) before close; NO if it is still active or ended any other way; INVALID (refund) if the thesis was deleted or merged.
+
+## Replay (published, good or bad)
+
+`server/src/replay.ts`, output `server/data/replay.json`, served at `GET /api/replay`.
+For live theses with <= 50 backers, rebuild each holder's open/close history over the last 90 days from `/events` and `/positions/open`. For each candidate (K, W) with W in {24, 72, 168} hours and K as a share of N in {1/4, 1/3, 1/2}: how often did at least K of the holders at a start time close within W? Output the table with sample sizes. The opener uses it to pick (K, W). The estimate agent uses the same base rate as its starting point. Never invent a rate; if the sample is under 20, say so and do not use it.
+
+## Contract: `LastCall.sol`
+
+Roles set in the constructor: `opener`, `agent`, `proposer`, `owner`. Stake token: `TestToken` (ERC20, 18 decimals, public `faucet()` minting 1,000 tokens to the caller once per 24 h).
+
+```solidity
+enum Kind { Backers, Reason }
+enum Outcome { None, Yes, No, Invalid }
+enum Status { Open, Proposed, Challenged, Settled, Refunding }
+
+struct Market {
+  uint64 thesisId; Kind kind;
+  uint32 openingHolders; uint32 threshold;   // Backers: N and K; Reason: 0, 0
+  uint64 closesAt;                            // unix seconds
+  uint16 estimateBps;                         // 0..10000, agent's estimate of YES
+  uint256 yesPool; uint256 noPool;
+  Status status; Outcome proposed;
+  bytes32 answerHash; uint64 challengeEndsAt; address challenger;
+}
+
+function openMarket(uint64 thesisId, Kind kind, uint32 openingHolders, uint32 threshold, uint64 closesAt) external returns (uint256 marketId); // onlyOpener
+function postEstimate(uint256 marketId, uint16 bps, bytes32 reasonsHash) external;          // onlyAgent, while Open
+function stake(uint256 marketId, bool yes, uint256 amount) external;                        // anyone, while Open and now < closesAt, not paused
+function propose(uint256 marketId, Outcome outcome, bytes32 answerHash, string calldata answerUri) external; // onlyProposer, now >= closesAt, once
+function challenge(uint256 marketId) external;                                              // anyone, posts CHALLENGE_BOND, Proposed and now < challengeEndsAt
+function resolveChallenge(uint256 marketId, bool confirmed) external;                       // onlyProposer, Challenged
+function claim(uint256 marketId) external;                                                  // winners, Settled (or Proposed past window -> settles first)
+function refund(uint256 marketId) external;                                                 // stakers, Refunding or Outcome.Invalid
+function pause() external; function unpause() external;                                     // onlyOwner; pause makes Open markets refundable
+function markets(uint256) external view returns (Market memory);
+function stakeOf(uint256 marketId, address who) external view returns (uint256 yes, uint256 no);
+function marketCount() external view returns (uint256);
+```
+
+Constants (design limits, may be constructor args): `MAX_STAKE_PER_WALLET = 100e18`, `MAX_POOL = 5_000e18`, `CHALLENGE_WINDOW = 2 hours` (constructor arg so tests and the demo can use minutes), `CHALLENGE_BOND = 10e18`, `FEE_BPS = 200`.
+
+Settlement: parimutuel. Winners share `losingPool - fee` pro rata on top of their stake. If the winning pool is 0, everyone is refunded. Challenge confirmed: bond goes to the fee pool, market settles with the proposed outcome. Challenge upheld (`confirmed = false`): market goes to Refunding, challenger gets the bond back plus a reward of up to the fee pool balance (capped at `CHALLENGE_BOND`).
+
+Events: `MarketOpened(id, thesisId, kind, openingHolders, threshold, closesAt)`, `EstimatePosted(id, bps, reasonsHash)`, `Staked(id, who, yes, amount)`, `Proposed(id, outcome, answerHash, answerUri, challengeEndsAt)`, `Challenged(id, challenger)`, `ChallengeResolved(id, confirmed)`, `Settled(id, outcome)`, `Claimed(id, who, amount)`, `Refunded(id, who, amount)`, `Paused()`, `Unpaused()`.
+
+Deploy output: `contracts/deployments/<chainId>.json` = `{ chainId, lastCall, token, opener, agent, proposer, owner, blockNumber }`. The ABI is exported to `contracts/abi/LastCall.json` and `contracts/abi/TestToken.json`.
+
+## Server HTTP API (port 8787, JSON, CORS for the dashboard origin)
+
+| Route | Returns |
+|---|---|
+| `GET /api/health` | `{ ok, chainId, lastCall, centaur: "ok"|"error", lastOpenRun, lastProposeRun }` |
+| `GET /api/config` | `{ chainId, rpcUrl, lastCall, token, challengeWindowSec }` |
+| `GET /api/markets?status=open|proposed|settled|all` | `MarketView[]` |
+| `GET /api/markets/:id` | `MarketDetail` |
+| `GET /api/markets/:id/answer` | The exact stored Centaur answer JSON whose keccak256 is `answerHash` |
+| `GET /api/candidates` | Theses eligible for a Backers market now, with N, the chosen (K, W) and base rate |
+| `GET /api/replay` | The replay table |
+
+```ts
+type MarketView = {
+  id: number; thesisId: number; kind: "backers" | "reason";
+  asset: string;                 // resolved name, e.g. "NVIDIA"
+  title: string; side: "long" | "short";
+  question: string;              // plain sentence, e.g. "Will at least 6 of 18 holders close within 72 hours?"
+  openingHolders: number; threshold: number; closesAt: string;   // ISO
+  holdersNow: number | null;     // live count of opening holders still holding (Backers), null if unknown
+  estimate: { pct: number; reasons: string[] } | null;
+  pool: { yes: string; no: string };   // token amounts as decimal strings
+  status: "open" | "proposed" | "challenged" | "settled" | "refunding";
+  outcome: "yes" | "no" | "invalid" | null;
+  challengeEndsAt: string | null;
+};
+type MarketDetail = MarketView & {
+  statement: string; wrongIf: string; mustBeTrue: string; crux: string | null;
+  holders: { traderId: number; name: string; stillHolding: boolean | null }[];
+  context: { text: string; citations: { title: string; url: string; publishedOn: string }[] } | null; // drop any x.com/twitter.com citation
+  proposal: { outcome: string; answerHash: string; answerUri: string } | null;
+  baseRate: { pct: number; sample: number } | null;
+};
+```
+
+## Server jobs
+
+- **Opener** (every 30 min): pick up to 3 eligible theses with no open market, compute (K, W) from the replay, call `openMarket`, then the agent posts an estimate.
+- **Estimate agent:** starts from the replay base rate for (K, W); adjusts with plain rules (holders who closed in the last 24 h, opposing thesis backer count, thesis importance trend). Writes up to 3 short sentences naming the inputs. Posts `bps` and `keccak256(reasons)`. No model decides outcomes; a language model may only reword the sentences, and every number in the reworded text must appear in the inputs.
+- **Proposer** (every 5 min): for markets past `closesAt`, read Centaur fresh, build the answer JSON (thesis id, read time, holders list with each holding, computed outcome), store it under `server/data/answers/<id>.json`, call `propose` with its keccak256. If Centaur is unreachable, retry for 1 hour, then propose `Invalid`. Never propose from a cached answer.
+- **Challenge responder:** on `Challenged`, re-read Centaur, recompute; call `resolveChallenge(id, sameOutcome)`.
+- State lives on chain plus `server/data/`. The server rebuilds its view from contract events on start.
+
+## Dashboard pages
+
+Markets (open, with question, holders now vs opening, estimate, pool split, countdown) · Market detail (thesis, wrong-if line, crux, holders list, stake panel, proposal + challenge panel, "check the answer" that fetches `/api/markets/:id/answer`, hashes it in the browser and compares with the chain) · Results (settled and refunded, with a share card) · How it settles (rules, replay table) · Wallet (connect an injected wallet, add the chain, faucet test tokens, my stakes, claim and refund).
