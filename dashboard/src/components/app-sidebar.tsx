@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sidebar"
 import { chainName, useConfig } from "@/lib/chain"
 import { href, useRoute, type Route } from "@/lib/router"
+import { SITE_URL } from "@/lib/site"
 
 export const NAV: { route: Route; title: string; icon: typeof Wallet }[] = [
   { route: "markets", title: "Markets", icon: ChartNoAxesColumn },
@@ -43,7 +44,7 @@ export function AppSidebar() {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<a href="/" aria-label="Last Call home page" />}>
+            <SidebarMenuButton size="lg" render={<a href={SITE_URL} aria-label="Last Call home page" />}>
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                 <Mark className="size-5" />
               </span>
@@ -80,7 +81,7 @@ export function AppSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="sm" tooltip="Back to site" render={<a href="/" />}>
+            <SidebarMenuButton size="sm" tooltip="Back to site" render={<a href={SITE_URL} />}>
               <Undo2 />
               <span>Back to site</span>
             </SidebarMenuButton>

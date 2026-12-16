@@ -13,7 +13,7 @@ npm test                    # vitest + Testing Library, fixtures live in tests/ 
 npm run typecheck
 ```
 
-A production build with no `VITE_API_BASE` calls `/api` on the origin that serves it; only `vite dev` falls back to `http://localhost:8787`. Do not put `VITE_API_BASE` in `.env`, which builds read too.
+A production build with no `VITE_API_BASE` calls `/api` on the origin that serves it; only `vite dev` falls back to `http://localhost:8787`. Do not put `VITE_API_BASE` in `.env`, which builds read too. "Back to site" goes to `/` in a build; in `vite dev` it goes to `VITE_SITE_URL` (default `http://localhost:8080/`, the landing that `scripts/dev.sh` serves), because Vite answers `/` with a redirect back to `/app/`.
 
 Dates, countdowns, the Open tab and every action's enabled state follow chain time: the latest block's timestamp is read on load, every 15 s and after each transaction, so a local chain moved ahead with `evm_increaseTime` shows the same state the contract enforces.
 
