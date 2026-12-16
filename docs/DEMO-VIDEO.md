@@ -1,6 +1,6 @@
 # Demo video
 
-Two cuts, both made by an agent driving a real browser. They are not in the repo. Both are narrated in one voice, Kyutai TTS (the `developer-1` voice), and the main cut includes the full `make e2e` cycle from [`E2E-VIDEO.md`](E2E-VIDEO.md) on a local test chain.
+Two cuts, both made by an agent driving a real browser. The main cut is committed at [`media/last-call-demo.mp4`](media/last-call-demo.mp4); the 60 s cut is not in the repo. Both are narrated in one voice, Kyutai TTS (the `developer-1` voice), and the main cut includes the full `make e2e` cycle from [`E2E-VIDEO.md`](E2E-VIDEO.md) on a local test chain.
 
 | Cut | Length | Format |
 | --- | --- | --- |

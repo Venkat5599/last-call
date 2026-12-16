@@ -1,6 +1,6 @@
 # End-to-end video
 
-`last-call-e2e.mp4` (0:41.7, 1440x900, H.264 High, 30 fps, AAC 48 kHz, -16 LUFS) is a narrated replay of one real `make e2e` run. It is not in the repo. The same replay is also a scene of the main demo video ([`DEMO-VIDEO.md`](DEMO-VIDEO.md)), after "How it settles": there a bridge line opens it instead of the first line below ("Live markets close next week, so here is the full cycle on a local test chain, with the clock moved forward seven days."), and lines 2 to 7 follow at the same steps.
+`last-call-e2e.mp4` (0:41.7, 1440x900, H.264 High, 30 fps, AAC 48 kHz, -16 LUFS) is a narrated replay of one real `make e2e` run, committed at [`media/last-call-e2e.mp4`](media/last-call-e2e.mp4). The same replay is also a scene of the main demo video ([`DEMO-VIDEO.md`](DEMO-VIDEO.md)), after "How it settles": there a bridge line opens it instead of the first line below ("Live markets close next week, so here is the full cycle on a local test chain, with the clock moved forward seven days."), and lines 2 to 7 follow at the same steps.
 
 ## What it shows
 
