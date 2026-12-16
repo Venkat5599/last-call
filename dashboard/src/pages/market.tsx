@@ -11,7 +11,7 @@ import { chainName, useConfig } from "@/lib/chain"
 import { parseAmount, plural, poolToUnits, tokens, when } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href, useRoute } from "@/lib/router"
-import { challengeBlock, claimBlock, expireBlock, expiresAtMs, refundBlock, shownOutcome, stakeBlock } from "@/lib/rules"
+import { challengeBlock, claimBlock, expireBlock, expiresAtMs, noProposalText, refundBlock, shownOutcome, stakeBlock } from "@/lib/rules"
 import type { MarketDetail } from "@/lib/types"
 import { useMarketChain, useWalletCtx, type MarketChainState } from "@/lib/use-chain"
 import { cn } from "@/lib/utils"
@@ -280,14 +280,19 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
   const now = useNow(1000)
   const limits = useConfig((s) => s.limits)
   const busy = useWallet((s) => s.busy)
+  const resolveTimeout = useConfig((s) => s.limits?.resolveTimeoutSec)
   const w = useWalletCtx()
   const endsAt = chain.market?.challengeEndsAt ? chain.market.challengeEndsAt * 1000 : m.challengeEndsAt ? new Date(m.challengeEndsAt).getTime() : null
   if (!m.proposal && !chain.market?.proposed) {
+    const days = resolveTimeout === undefined ? 7 : Math.round(Number(resolveTimeout) / 86400)
+    const closesAtMs = chain.market?.closesAt ? chain.market.closesAt * 1000 : new Date(m.closesAt).getTime()
+    const text = noProposalText({ status: status as MarketDetail["status"], apiStatus: m.status, apiOutcome: m.outcome, paused: chain.paused, now, closesAtMs, resolveTimeoutMs: resolveTimeout === undefined ? null : Number(resolveTimeout) * 1000, days })
     return (
       <Panel className="px-5 py-5">
         <h2 className="text-[15px] font-medium">Result</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Staking has closed. The server reads Centaur fresh and proposes the result within a few minutes.</p>
-        <ReleaseStakes m={m} chain={chain} status={status} />
+        {text.refunding && <p className="mt-2 font-heading text-[17px] font-medium">{outcomeWords(m.kind, "invalid")}</p>}
+        <p className="mt-2 text-sm text-pretty text-muted-foreground">{text.body}</p>
+        {!text.refunding && <ReleaseStakes m={m} chain={chain} status={status} />}
       </Panel>
     )
   }

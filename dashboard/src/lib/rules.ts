@@ -157,3 +157,29 @@ export function refundBlock(c: PayoutCtx & TimeoutCtx & { paused: boolean | null
   if (c.myYes + c.myNo === 0n) return "You have nothing to refund here"
   return null
 }
+
+/**
+ * The Result panel's words for a market with no proposal. A refunding market (expired after the
+ * timeout, or paused) has no result and everyone is refunded; it must never say a proposal is coming.
+ */
+export function noProposalText(c: {
+  status: MarketStatus
+  apiStatus: MarketStatus | string
+  apiOutcome: MarketOutcome | null
+  paused: boolean | null
+  now: number
+  closesAtMs: number
+  resolveTimeoutMs: number | null
+  days: number
+}): { refunding: boolean; body: string } {
+  const timeout = `${c.days} ${c.days === 1 ? "day" : "days"}`
+  const refunding = c.status === "refunding" || c.apiStatus === "refunding" || c.apiOutcome === "invalid"
+  if (refunding) {
+    if (c.paused) return { refunding, body: "Staking was paused, so this market refunds every stake in full. Stakers take theirs back with Refund." }
+    return { refunding, body: `Nobody proposed a result within ${timeout} of close, so everyone is refunded. Stakers take theirs back with Refund.` }
+  }
+  if (c.paused && c.status === "open") return { refunding: true, body: "Staking is paused, so this market refunds every stake in full. Stakers take theirs back with Refund." }
+  if (c.resolveTimeoutMs !== null && c.now >= c.closesAtMs + c.resolveTimeoutMs)
+    return { refunding, body: `No result was proposed within ${timeout} of close. Anyone can release the stakes; then every staker takes theirs back with Refund.` }
+  return { refunding, body: "Staking has closed. The server reads Centaur fresh and proposes the result within a few minutes." }
+}
