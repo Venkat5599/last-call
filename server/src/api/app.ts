@@ -29,6 +29,13 @@ const FILTERS: Record<string, MarketView["status"][] | null> = {
   all: null,
 };
 
+/** Market ids are plain decimal digits only: "0x1", "1e0", " 1" and "1.0" are not ids. */
+export function marketId(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
 export function createApp(deps: AppDeps) {
   const log = deps.log ?? ((s: string) => console.log(s));
   const app = new Hono();
@@ -87,8 +94,8 @@ export function createApp(deps: AppDeps) {
   app.get("/api/markets/:id", async (c) => {
     const { index, views } = current();
     if (!index || !views) return noChain(c);
-    const id = Number(c.req.param("id"));
-    const m = Number.isInteger(id) ? index.markets.get(id) : undefined;
+    const id = marketId(c.req.param("id"));
+    const m = id === null ? undefined : index.markets.get(id);
     if (!m) return c.json({ error: "Market not found." }, 404);
     return c.json(await views.detail(m));
   });
@@ -96,9 +103,9 @@ export function createApp(deps: AppDeps) {
   app.get("/api/markets/:id/answer", async (c) => {
     const { index } = current();
     if (!index) return noChain(c);
-    const id = Number(c.req.param("id"));
-    const m = Number.isInteger(id) ? index.markets.get(id) : undefined;
-    if (!m) return c.json({ error: "Market not found." }, 404);
+    const id = marketId(c.req.param("id"));
+    const m = id === null ? undefined : index.markets.get(id);
+    if (!m || id === null) return c.json({ error: "Market not found." }, 404);
     const bytes = readAnswerBytes(deps.dataDir, id);
     if (!bytes || m.proposed === 0) return c.json({ error: "No answer stored for this market yet." }, 404);
     if (hashBytes(new Uint8Array(bytes)).toLowerCase() !== m.answerHash.toLowerCase())

@@ -92,6 +92,23 @@ describe("HTTP API", () => {
     expect(await (await s.app.request("/api/markets?status=proposed")).json()).toHaveLength(1);
   });
 
+  it("accepts plain decimal market ids only (S-01)", async () => {
+    const s = await appWithMarket();
+    s.chain.time = s.chain.markets[0].closesAt;
+    await runProposer(s.ctx);
+    await s.index.sync();
+    expect((await s.app.request("/api/markets/0")).status).toBe(200);
+    expect((await s.app.request("/api/markets/0/answer")).status).toBe(200);
+    // Each of these is Number() === 0 but not a market id.
+    for (const raw of ["0x0", "0e0", "0.0", "%200", "0%20", "+0", "-0", "0b0", "0o0", "", "%E2%80%8B0"]) {
+      for (const suffix of ["", "/answer"]) {
+        const res = await s.app.request(`/api/markets/${raw}${suffix}`);
+        expect(res.status, `${raw}${suffix}`).toBe(404);
+      }
+    }
+    expect((await s.app.request("/api/markets/99999999999999999999")).status).toBe(404);
+  });
+
   it("health, config, replay and candidates", async () => {
     const { app } = await appWithMarket();
     const h = await (await app.request("/api/health")).json();
