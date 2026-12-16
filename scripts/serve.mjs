@@ -13,6 +13,10 @@
 //   APP_DIR       built dashboard directory (default <repo>/dashboard/dist)
 //   APP_REDIRECT  if set (e.g. http://localhost:5173), /app/* redirects there instead of
 //                 serving APP_DIR. Used by scripts/dev.sh so /app reaches the Vite dev server.
+//   PUBLIC_SITE_URL  public origin of the site (e.g. https://lastcall.example). When set, landing
+//                 HTML pages are served with og:image (and twitter:image) rewritten to absolute
+//                 URLs on that origin and an og:url for the page, so link-preview scrapers find the
+//                 image. Unset: the HTML is served byte for byte (og:image stays "/og.png").
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -25,6 +29,44 @@ const API = new URL(process.env.API_URL || "http://127.0.0.1:8787");
 const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(ROOT, "web"));
 const APP_DIR = path.resolve(process.env.APP_DIR || path.join(ROOT, "dashboard", "dist"));
 const APP_REDIRECT = (process.env.APP_REDIRECT || "").replace(/\/$/, "");
+export const PUBLIC_SITE_URL = siteUrl(process.env.PUBLIC_SITE_URL);
+
+/** Normalise PUBLIC_SITE_URL to an origin plus optional base path, no trailing slash; "" when unset. */
+export function siteUrl(raw) {
+  if (!raw) return "";
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error(`PUBLIC_SITE_URL is not a URL: ${raw}`);
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error(`PUBLIC_SITE_URL must be http(s): ${raw}`);
+  return (u.origin + u.pathname).replace(/\/+$/, "");
+}
+
+const escAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * Make the Open Graph URLs absolute for scrapers: og:image, og:image:url, og:image:secure_url,
+ * twitter:image and og:url get `site` prepended when root-relative; an og:url for `pagePath` is
+ * added after og:image when the page has none. Everything else in the HTML is left alone.
+ */
+export function absolutizeOg(html, site, pagePath = "/") {
+  if (!site) return html;
+  const keys = /^(og:image|og:image:url|og:image:secure_url|og:url|twitter:image)$/;
+  let out = html.replace(/<meta\b[^>]*>/gi, (tag) => {
+    const key = /\b(?:property|name)="([^"]+)"/i.exec(tag)?.[1];
+    if (!key || !keys.test(key)) return tag;
+    return tag.replace(/\bcontent="(\/(?!\/)[^"]*)"/i, (_, p) => `content="${escAttr(site)}${p}"`);
+  });
+  if (!/<meta\b[^>]*\bproperty="og:url"/i.test(out)) {
+    const page = pagePath.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "") || "/";
+    const tag = `<meta property="og:url" content="${escAttr(site + page)}"/>`;
+    const at = /<meta\b[^>]*\bproperty="og:image"[^>]*>/i.exec(out);
+    out = at ? out.slice(0, at.index + at[0].length) + tag + out.slice(at.index + at[0].length) : out.replace(/<\/head>/i, tag + "</head>");
+  }
+  return out;
+}
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -139,9 +181,22 @@ function serveApp(req, res, url) {
   return sendFile(req, res, index);
 }
 
+/** Landing HTML with absolute Open Graph URLs (PUBLIC_SITE_URL set); other files as they are. */
+function sendWebFile(req, res, file, urlPath, status = 200) {
+  if (!PUBLIC_SITE_URL || path.extname(file).toLowerCase() !== ".html" || status !== 200) return sendFile(req, res, file, status);
+  const body = Buffer.from(absolutizeOg(fs.readFileSync(file, "utf8"), PUBLIC_SITE_URL, urlPath));
+  res.writeHead(status, {
+    ...SECURITY_HEADERS,
+    "content-type": TYPES[".html"],
+    "content-length": body.length,
+    "cache-control": "no-cache",
+  });
+  res.end(req.method === "HEAD" ? undefined : body);
+}
+
 function serveWeb(req, res, url) {
   const file = findStatic(WEB_DIR, url.pathname);
-  if (file) return sendFile(req, res, file);
+  if (file) return sendWebFile(req, res, file, url.pathname);
   const page404 = path.join(WEB_DIR, "404.html");
   if (isFile(page404)) return sendFile(req, res, page404, 404);
   return notFound(res);
@@ -167,5 +222,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`  /       ${WEB_DIR}`);
     console.log(`  /app/   ${APP_REDIRECT ? "redirect to " + APP_REDIRECT : APP_DIR}`);
     console.log(`  /api/*  proxy to ${API.origin}`);
+    if (PUBLIC_SITE_URL) console.log(`  og:image and og:url absolute on ${PUBLIC_SITE_URL}`);
   });
 }

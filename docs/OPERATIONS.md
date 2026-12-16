@@ -13,6 +13,8 @@ How the running system behaves, and what an operator does when something goes wr
 
 `scripts/serve.mjs` serves `web/` at `/`, the built dashboard at `/app/` and proxies `/api/*` to the server. The server itself serves only `/api`.
 
+On a public host, set `PUBLIC_SITE_URL` (for example `https://lastcall.example`) for `serve.mjs`. Landing HTML pages are then served with `og:image` (and `twitter:image`, if present) rewritten from `/og.png` to `https://lastcall.example/og.png`, and with an `og:url` for the page, because most link-preview scrapers ignore relative image URLs. Nothing else in the HTML changes, and the files in `web/` are not edited. Without `PUBLIC_SITE_URL` the HTML is served byte for byte. Check: `curl -s https://lastcall.example/ | grep -o 'og:image" content="[^"]*"'`.
+
 ## Jobs
 
 All jobs live in the server process (`server/src/main.ts`). Each run is skipped if the previous one is still going.

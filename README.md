@@ -175,7 +175,7 @@ npm --prefix server run dev   # the API on 8787, in another terminal
 make preview                  # builds the dashboard, serves http://localhost:8080
 ```
 
-`scripts/serve.mjs` has no dependencies. It serves `web/` at `/`, `dashboard/dist` at `/app/` (unknown paths fall back to the app's `index.html`) and proxies `/api/*` to the server. The dashboard is built with an empty `VITE_API_BASE`, so it calls `/api` on its own origin. On a host, run the server and `HOST=0.0.0.0 PORT=<port> node scripts/serve.mjs` behind TLS, and set `PUBLIC_BASE_URL` on the server to the public origin so answer links point at it.
+`scripts/serve.mjs` has no dependencies. It serves `web/` at `/`, `dashboard/dist` at `/app/` (unknown paths fall back to the app's `index.html`) and proxies `/api/*` to the server. The dashboard is built with an empty `VITE_API_BASE`, so it calls `/api` on its own origin. On a host, run the server and `HOST=0.0.0.0 PORT=<port> node scripts/serve.mjs` behind TLS, and set `PUBLIC_BASE_URL` on the server to the public origin so answer links point at it. Set `PUBLIC_SITE_URL=https://<your-host>` for `serve.mjs` too: link-preview scrapers (Slack, LinkedIn, Facebook) need an absolute `og:image`, so when it is set the landing HTML is served with `og:image` rewritten to `https://<your-host>/og.png` and an `og:url` for the page. Unset (local runs), `web/` is served byte for byte and `og:image` stays `/og.png`.
 
 ## Project layout
 
