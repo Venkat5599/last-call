@@ -63,7 +63,12 @@ export type ReplayRow = {
   sample: number
   yesCount: number | null
   usable: boolean
+  /** The server marked this row as the one the opener uses; null when it did not say. */
+  chosen: boolean | null
 }
+
+/** The target band for the yes rate, in percent (BUILD.md: 30 to 70). */
+export type ReplayBand = { low: number; high: number }
 
 export type ReplayTable = { question: string | null; rows: ReplayRow[] }
 
@@ -76,4 +81,9 @@ export type Replay = {
   /** The server's note that holders are counted among today's backers only. */
   survivorship: string | null
   notes: string[]
+  /** The band from the server, or the documented 30-70% when it sends none. */
+  band: ReplayBand
+  bandFromServer: boolean
+  /** The (K, W) the opener uses, when the server says so; never guessed. */
+  chosen: { k: string; windowHours: number } | null
 }

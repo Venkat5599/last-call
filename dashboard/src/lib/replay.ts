@@ -1,7 +1,9 @@
-import type { Replay, ReplayRow, ReplayTable } from "@/lib/types"
+import type { Replay, ReplayBand, ReplayRow, ReplayTable } from "@/lib/types"
 
 /** Rows with fewer samples than this are published but not used (docs/BUILD.md, "Replay"). */
 export const MIN_SAMPLE = 20
+/** The opener only uses a usable row whose yes rate is in this band (docs/BUILD.md). */
+export const DEFAULT_BAND: ReplayBand = { low: 30, high: 70 }
 
 type Raw = Record<string, unknown>
 
@@ -41,7 +43,36 @@ function readRow(r: Raw): ReplayRow {
   const usable = typeof r.usable === "boolean" ? r.usable && sample >= MIN_SAMPLE : sample >= MIN_SAMPLE
   const days = num(r.windowDays ?? r.days)
   const windowHours = num(r.windowHours ?? r.w ?? r.hours) ?? (days === null ? 0 : days * 24)
-  return { ...readK(r), windowHours, yesPct, sample, yesCount: num(r.yes ?? r.yesCount), usable }
+  const flag = r.chosen ?? r.used ?? r.selected
+  return { ...readK(r), windowHours, yesPct, sample, yesCount: num(r.yes ?? r.yesCount), usable, chosen: typeof flag === "boolean" ? flag : null }
+}
+
+/** `band` as { low, high } | { min, max } | [low, high], in percent or 0..1. */
+function readBand(v: unknown): ReplayBand | null {
+  const pair = Array.isArray(v) ? [num(v[0]), num(v[1])] : isObj(v) ? [num(v.low ?? v.min ?? v.from), num(v.high ?? v.max ?? v.to)] : null
+  if (!pair || pair[0] === null || pair[1] === null) return null
+  const [a, b] = pair[1] <= 1 ? [pair[0] * 100, pair[1] * 100] : [pair[0], pair[1]]
+  return a < b ? { low: a, high: b } : null
+}
+
+/** The opener's (K, W) when the server names it: `choice | chosen | opener | used` with k and windowHours. */
+function readChoice(v: unknown): { k: string; windowHours: number } | null {
+  if (!isObj(v)) return null
+  const k = num(v.k ?? v.K)
+  const days = num(v.windowDays)
+  const w = num(v.windowHours ?? v.w ?? v.hours) ?? (days === null ? null : days * 24)
+  return k === null || w === null ? null : { k: String(k), windowHours: w }
+}
+
+/** In the band and with enough cases: a row the opener may pick. */
+export function inBand(r: Pick<ReplayRow, "usable" | "yesPct">, band: ReplayBand = DEFAULT_BAND): boolean {
+  return r.usable && r.yesPct !== null && r.yesPct >= band.low && r.yesPct <= band.high
+}
+
+/** True only when the server said this is the row the opener uses. */
+export function isChosen(r: ReplayRow, chosen: Replay["chosen"]): boolean {
+  if (r.chosen !== null) return r.chosen
+  return chosen !== null && r.by === "k" && r.k === chosen.k && r.windowHours === chosen.windowHours
 }
 
 function kValue(k: string) {
@@ -92,7 +123,18 @@ export function normaliseReplay(body: unknown): Replay {
   const sv = b.survivorship ?? b.survivorshipNote ?? b.caveat
   const named = str(sv) ?? (isObj(sv) ? str(sv.text ?? sv.note) : null)
   const survivorship = named ?? notes.find((n) => SURVIVORSHIP.test(n)) ?? null
-  return { generatedAt, main, secondary, survivorship, notes: notes.filter((n) => n !== survivorship && !(survivorship && SURVIVORSHIP.test(n))) }
+  const band = readBand(b.band ?? b.target ?? b.targetBand)
+  const chosen = readChoice(b.choice ?? b.chosen ?? b.opener ?? b.used)
+  return {
+    generatedAt,
+    main,
+    secondary,
+    survivorship,
+    notes: notes.filter((n) => n !== survivorship && !(survivorship && SURVIVORSHIP.test(n))),
+    band: band ?? DEFAULT_BAND,
+    bandFromServer: band !== null,
+    chosen,
+  }
 }
 
 /** 24 -> "1 day", 168 -> "7 days", 36 -> "36 h". */

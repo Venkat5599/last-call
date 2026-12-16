@@ -129,7 +129,7 @@ describe("RulesPage replay", () => {
   it("renders the fixed-K table first, the share table collapsed and labelled not used, and the survivorship note", async () => {
     mockFetch({ "/api/replay": replayBody })
     render(<RulesPage />)
-    const main = await screen.findByRole("table", { name: "Replay rates the opener uses" })
+    const main = await screen.findByRole("table", { name: "Replay rates the opener picks from" })
     expect(within(main).getByText("At least K")).toBeInTheDocument()
     expect(within(main).getByText("7 days")).toBeInTheDocument()
     expect(within(main).getByText("48%")).toBeInTheDocument()
