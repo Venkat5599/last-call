@@ -9,9 +9,15 @@ import { href } from "@/lib/router"
 import type { MarketView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+function stakingClosed(m: MarketView) {
+  const t = new Date(m.closesAt).getTime()
+  return !Number.isNaN(t) && t <= Date.now()
+}
+
 const TABS = [
-  { key: "open", label: "Open", match: (m: MarketView) => m.status === "open" },
-  { key: "waiting", label: "Waiting on a result", match: (m: MarketView) => m.status === "proposed" || m.status === "challenged" },
+  { key: "open", label: "Open", match: (m: MarketView) => m.status === "open" && !stakingClosed(m) },
+  // Open on chain but past its close: no result proposed yet, so it is waiting too.
+  { key: "waiting", label: "Waiting on a result", match: (m: MarketView) => m.status === "proposed" || m.status === "challenged" || (m.status === "open" && stakingClosed(m)) },
 ] as const
 
 export function MarketsPage() {
@@ -89,9 +95,9 @@ export function MarketCard({ m }: { m: MarketView }) {
           <dd className="num mt-0.5 text-[17px]">{m.estimate ? `${Math.round(m.estimate.pct)}%` : "–"}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-muted-foreground">{m.status === "open" ? "Closes" : "Challenge window"}</dt>
+          <dt className="text-muted-foreground">{m.status === "open" ? (stakingClosed(m) ? "Result" : "Closes") : "Challenge window"}</dt>
           <dd className="mt-0.5">
-            {m.status === "open" ? <Countdown to={m.closesAt} prefix="in" /> : m.challengeEndsAt ? <Countdown to={m.challengeEndsAt} prefix="ends in" done="Ended" /> : "–"}
+            {m.status === "open" ? <Countdown to={m.closesAt} prefix="in" done="Waiting for the server" /> : m.challengeEndsAt ? <Countdown to={m.challengeEndsAt} prefix="ends in" done="Ended" /> : "–"}
           </dd>
         </div>
       </dl>

@@ -85,7 +85,7 @@ export function RulesPage() {
         <p className="px-5 pt-1 text-sm text-pretty text-muted-foreground">
           {main?.question ?? "How often, over the last 90 days, at least K of a call’s holders closed their position within a window."} The server sets each market’s line and window from this table so the rate is between 30% and 70%. Rows with fewer than {MIN_SAMPLE} cases are shown but not used.
         </p>
-        <div className="grid gap-4 px-5 pt-3 pb-5">
+        <div className="grid min-w-0 gap-4 px-5 pt-3 pb-5 [&>*]:min-w-0">
           {replay.error && <ApiNotice error={replay.error} onRetry={replay.reload} />}
           {replay.loading && !replay.data && !replay.error && <SkeletonRows rows={1} h="h-40" />}
           {replay.data?.survivorship && (
@@ -98,7 +98,7 @@ export function RulesPage() {
           {main && main.rows.length > 0 && <ReplayRows rows={main.rows} used label="Replay rates the opener uses" />}
           {main && main.rows.some((r) => !r.usable) && <p className="-mt-2 text-[13px] text-muted-foreground sm:hidden">Grey rows have fewer than {MIN_SAMPLE} cases and are not used.</p>}
           {secondary && (
-            <details className="group rounded-xl border">
+            <details className="group min-w-0 rounded-xl border">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                 <span>
                   {secondary.rows.every((r) => r.by === "share") ? "K as a share of holders" : "Other rows"} <span className="font-normal text-muted-foreground">(not used)</span>
@@ -106,7 +106,7 @@ export function RulesPage() {
                 <span className="text-[13px] font-normal text-muted-foreground group-open:hidden">Show</span>
                 <span className="hidden text-[13px] font-normal text-muted-foreground group-open:inline">Hide</span>
               </summary>
-              <div className="border-t px-4 pt-2 pb-4">
+              <div className="min-w-0 border-t px-3 pt-2 pb-4 sm:px-4">
                 <p className="mb-2 text-[13px] text-pretty text-muted-foreground">{secondary.question ?? "The same history with K as a share of the holders."} Published for comparison; the opener never uses these rows.</p>
                 <ReplayRows rows={secondary.rows} used={false} label="Replay rates not used by the opener" />
               </div>
@@ -131,7 +131,15 @@ function ReplayRows({ rows, used, label }: { rows: ReplayRow[]; used: boolean; l
     <Table aria-label={label}>
       <TableHeader>
         <TableRow>
-          <TableHead>{byShare ? "Share of holders" : "At least K"}</TableHead>
+          <TableHead>
+            {byShare ? (
+              <>
+                Share<span className="hidden sm:inline"> of holders</span>
+              </>
+            ) : (
+              "At least K"
+            )}
+          </TableHead>
           <TableHead>Window</TableHead>
           <TableHead className="text-right">Yes rate</TableHead>
           <TableHead className="text-right">
