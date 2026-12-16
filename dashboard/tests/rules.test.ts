@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { challengeBlock, claimBlock, faucetBlock, refundBlock, stakeBlock, type StakeCtx } from "@/lib/rules"
+import { challengeBlock, claimBlock, expireBlock, expiresAtMs, faucetBlock, refundBlock, shownOutcome, stakeBlock, type StakeCtx } from "@/lib/rules"
+import { ERROR_WORDS } from "@/lib/abi"
+import { expiredView } from "@/lib/api"
+import { view } from "./fixtures"
 
 const T = 10n ** 18n
 const base: StakeCtx = {
@@ -61,4 +64,43 @@ describe("faucetBlock", () => {
   it("allows", () => expect(faucetBlock(f)).toBeNull())
   it("waits for the cooldown", () => expect(faucetBlock({ ...f, nextAtMs: 20 })).toMatch(/24 hours/))
   it("needs a wallet", () => expect(faucetBlock({ ...f, connected: false })).toMatch(/Connect/))
+})
+
+describe("expire (Release stakes)", () => {
+  const DAY = 86_400_000
+  const e = { connected: true, rightChain: true, chainName: "Local chain", status: "open" as const, closesAtMs: 10 * DAY, challengeEndsAtMs: null, resolveTimeoutMs: 7 * DAY, now: 11 * DAY }
+  it("opens 7 days after close with no proposal", () => {
+    expect(expiresAtMs(e)).toBe(17 * DAY)
+    expect(expireBlock(e)).toMatch(/If no result is proposed, anyone can release the stakes from/)
+    expect(expireBlock({ ...e, now: 17 * DAY })).toBeNull()
+  })
+  it("opens 7 days after an unanswered challenge", () => {
+    const c = { ...e, status: "challenged" as const, challengeEndsAtMs: 12 * DAY }
+    expect(expireBlock({ ...c, now: 18 * DAY })).toMatch(/If the challenge is not answered/)
+    expect(expireBlock({ ...c, now: 19 * DAY })).toBeNull()
+  })
+  it("gives plain reasons when it cannot run", () => {
+    expect(expireBlock({ ...e, now: 5 * DAY })).toBe("Staking is still open")
+    expect(expireBlock({ ...e, status: "proposed" })).toMatch(/result is proposed/)
+    expect(expireBlock({ ...e, status: "settled" })).toMatch(/has a result/)
+    expect(expireBlock({ ...e, status: "refunding" })).toMatch(/already released/)
+    expect(expireBlock({ ...e, now: 17 * DAY, connected: false })).toBe("Connect a wallet first")
+    expect(expireBlock({ ...e, resolveTimeoutMs: null })).toMatch(/timeout/)
+  })
+  it("lets stakers refund a market past its timeout (refund expires first)", () => {
+    const p = { ...e, now: 17 * DAY, outcome: null, myYes: 5n, myNo: 0n, paused: false }
+    expect(refundBlock(p)).toBeNull()
+    expect(refundBlock({ ...p, now: 16 * DAY })).toMatch(/only if/)
+  })
+  it("shows an expired market as invalid", () => {
+    expect(shownOutcome({ status: "refunding", chainProposed: null, apiStatus: "open", apiOutcome: null })).toBe("invalid")
+    expect(shownOutcome({ status: "refunding", chainProposed: "yes", challenger: "0x00000000000000000000000000000000000000aa", apiStatus: "challenged", apiOutcome: "yes" })).toBe("invalid")
+    expect(shownOutcome({ status: "refunding", chainProposed: "yes", challenger: "0x0000000000000000000000000000000000000000", apiStatus: "proposed", apiOutcome: "yes" })).toBe("yes")
+    expect(shownOutcome({ status: "refunding", chainProposed: "yes", apiStatus: "refunding", apiOutcome: "invalid" })).toBe("invalid")
+    expect(expiredView({ ...view, status: "expired" as never })).toMatchObject({ status: "refunding", outcome: "invalid" })
+  })
+  it("maps the new contract errors to plain words", () => {
+    expect(ERROR_WORDS.TooLate).toMatch(/Too late/)
+    expect(ERROR_WORDS.NotExpirable).toMatch(/cannot be released yet/)
+  })
 })
