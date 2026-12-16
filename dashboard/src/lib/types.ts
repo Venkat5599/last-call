@@ -56,10 +56,24 @@ export type Health = {
 
 /** One (K, W) cell of the replay. The server's field names are normalised in replay.ts. */
 export type ReplayRow = {
-  share: string // K as a share of N, e.g. "1/4"
+  by: "k" | "share" // K is a fixed count (1, 2, 3) or a share of N ("1/4")
+  k: string // "1" or "1/4"
   windowHours: number
   yesPct: number | null // 0..100, null when the server gave no rate
   sample: number
   yesCount: number | null
   usable: boolean
+}
+
+export type ReplayTable = { question: string | null; rows: ReplayRow[] }
+
+export type Replay = {
+  generatedAt: string | null
+  /** The table the opener uses. */
+  main: ReplayTable
+  /** Published for comparison and never used by the opener; null when the server sent none. */
+  secondary: ReplayTable | null
+  /** The server's note that holders are counted among today's backers only. */
+  survivorship: string | null
+  notes: string[]
 }

@@ -1,4 +1,4 @@
-import type { ReplayRow } from "@/lib/types"
+import type { Replay, ReplayRow, ReplayTable } from "@/lib/types"
 
 /** Rows with fewer samples than this are published but not used (docs/BUILD.md, "Replay"). */
 export const MIN_SAMPLE = 20
@@ -6,6 +6,8 @@ export const MIN_SAMPLE = 20
 type Raw = Record<string, unknown>
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null)
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null)
+const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v)
 
 function shareLabel(v: unknown): string {
   if (typeof v === "string") return v
@@ -20,28 +22,89 @@ function shareLabel(v: unknown): string {
   return hit ? hit[1] : n.toFixed(2)
 }
 
-/**
- * The replay table's field names are not pinned in BUILD.md, so accept the likely spellings:
- * an array, or { rows | table | cells: [...] }; share as kShare | share | k; window as windowHours | w | hours;
- * rate as yesRate | rate | yesPct (0..1 or 0..100); sample as sample | samples | n.
- */
-export function normaliseReplay(body: unknown): { rows: ReplayRow[]; generatedAt: string | null } {
-  const b = (body ?? {}) as Raw
-  const list = (Array.isArray(body) ? body : (b.rows ?? b.table ?? b.cells ?? [])) as Raw[]
-  const generatedAt = typeof b.generatedAt === "string" ? b.generatedAt : typeof b.updatedAt === "string" ? b.updatedAt : null
-  const rows = (Array.isArray(list) ? list : []).map((r): ReplayRow => {
-    const sample = num(r.sample ?? r.samples ?? r.n ?? r.sampleSize) ?? 0
-    const pctField = num(r.yesPct ?? r.pct)
-    const rateField = num(r.yesRate ?? r.rate)
-    const yesPct = pctField ?? (rateField === null ? null : rateField <= 1 ? rateField * 100 : rateField)
-    const usable = typeof r.usable === "boolean" ? r.usable && sample >= MIN_SAMPLE : sample >= MIN_SAMPLE
-    return { share: shareLabel(r.kShare ?? r.share ?? r.k), windowHours: num(r.windowHours ?? r.w ?? r.hours) ?? 0, yesPct, sample, yesCount: num(r.yes ?? r.yesCount), usable }
-  })
-  rows.sort((a, b) => a.windowHours - b.windowHours || shareValue(a.share) - shareValue(b.share))
-  return { rows, generatedAt }
+/** K is a share when it comes as `share`/`kShare`, as a fraction string, or as a number below 1. */
+function readK(r: Raw): Pick<ReplayRow, "by" | "k"> {
+  const share = r.kShare ?? r.share
+  if (share !== undefined && share !== null) return { by: "share", k: shareLabel(share) }
+  const k = r.k ?? r.K ?? r.threshold
+  if (typeof k === "string" && k.includes("/")) return { by: "share", k }
+  const n = num(k)
+  if (n !== null && n > 0 && n < 1) return { by: "share", k: shareLabel(n) }
+  return { by: "k", k: n === null ? "?" : String(n) }
 }
 
-function shareValue(s: string) {
-  const [a, b] = s.split("/").map(Number)
-  return b ? a / b : Number(s) || 0
+function readRow(r: Raw): ReplayRow {
+  const sample = num(r.sample ?? r.samples ?? r.n ?? r.sampleSize) ?? 0
+  const pctField = num(r.yesPct ?? r.pct)
+  const rateField = num(r.yesRate ?? r.rate)
+  const yesPct = pctField ?? (rateField === null ? null : rateField <= 1 ? rateField * 100 : rateField)
+  const usable = typeof r.usable === "boolean" ? r.usable && sample >= MIN_SAMPLE : sample >= MIN_SAMPLE
+  const days = num(r.windowDays ?? r.days)
+  const windowHours = num(r.windowHours ?? r.w ?? r.hours) ?? (days === null ? 0 : days * 24)
+  return { ...readK(r), windowHours, yesPct, sample, yesCount: num(r.yes ?? r.yesCount), usable }
+}
+
+function kValue(k: string) {
+  const [a, b] = k.split("/").map(Number)
+  return b ? a / b : Number(k) || 0
+}
+
+const sortRows = (rows: ReplayRow[]) => rows.sort((a, b) => a.windowHours - b.windowHours || kValue(a.k) - kValue(b.k))
+
+/** A table is an array of rows, or { question?, rows | table | cells }. */
+function readTable(v: unknown): ReplayTable | null {
+  if (Array.isArray(v)) return { question: null, rows: v.filter(isObj).map(readRow) }
+  if (!isObj(v)) return null
+  const list = v.rows ?? v.table ?? v.cells
+  if (!Array.isArray(list)) return null
+  return { question: str(v.question ?? v.label ?? v.title), rows: list.filter(isObj).map(readRow) }
+}
+
+const SURVIVORSHIP = /today|survivor|current backers|still back/i
+
+/**
+ * Accepts the replay as the server has served it over time:
+ * - old: `rows` by share of N (used) plus `alternatives` with fixed K (not used);
+ * - new: `rows` with fixed K (used) plus a share-based table (not used) under
+ *   `shareBased | secondary | shareRows | byShare | notUsed | alternatives`, with `survivorship` and `question`;
+ * - a bare array, or one `rows` list mixing both kinds (then fixed K is the main table).
+ * Field spellings: K as k | share | kShare; window as windowHours | w | hours | windowDays;
+ * rate as yesPct | pct | yesRate | rate (0..1 or 0..100); sample as sample | samples | n.
+ * A row under MIN_SAMPLE is never usable, whatever the server says.
+ */
+export function normaliseReplay(body: unknown): Replay {
+  const b: Raw = isObj(body) ? body : {}
+  const generatedAt = str(b.generatedAt) ?? str(b.updatedAt)
+  const top = readTable(Array.isArray(body) ? body : (b.main ?? b.rows ?? b.table ?? b.cells)) ?? { question: null, rows: [] }
+  let main: ReplayTable = { question: top.question ?? str(b.question), rows: top.rows }
+  let secondary = readTable(b.shareBased ?? b.secondary ?? b.shareRows ?? b.byShare ?? b.notUsed ?? b.alternatives)
+  // One list with both kinds: fixed K is what the opener uses now; the shares move to the secondary table.
+  if (new Set(main.rows.map((r) => r.by)).size > 1) {
+    const moved = main.rows.filter((r) => r.by === "share")
+    main = { ...main, rows: main.rows.filter((r) => r.by === "k") }
+    secondary = { question: secondary?.question ?? null, rows: [...(secondary?.rows ?? []), ...moved] }
+  }
+  sortRows(main.rows)
+  if (secondary) sortRows(secondary.rows)
+  if (secondary && secondary.rows.length === 0) secondary = null
+
+  const notes = [b.notes, b.note].flat().map(str).filter((x): x is string => x !== null)
+  const sv = b.survivorship ?? b.survivorshipNote ?? b.caveat
+  const named = str(sv) ?? (isObj(sv) ? str(sv.text ?? sv.note) : null)
+  const survivorship = named ?? notes.find((n) => SURVIVORSHIP.test(n)) ?? null
+  return { generatedAt, main, secondary, survivorship, notes: notes.filter((n) => n !== survivorship && !(survivorship && SURVIVORSHIP.test(n))) }
+}
+
+/** 24 -> "1 day", 168 -> "7 days", 36 -> "36 h". */
+export function windowLabel(hours: number): string {
+  if (hours >= 24 && hours % 24 === 0) {
+    const d = hours / 24
+    return `${d} ${d === 1 ? "day" : "days"}`
+  }
+  return `${hours} h`
+}
+
+/** How K reads in a table cell: "1" for a fixed count, "1/4 of N" for a share. */
+export function kLabel(r: Pick<ReplayRow, "by" | "k">): string {
+  return r.by === "share" ? `${r.k} of N` : r.k
 }

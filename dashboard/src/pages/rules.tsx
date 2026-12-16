@@ -5,15 +5,16 @@ import { api } from "@/lib/api"
 import { useConfig } from "@/lib/chain"
 import { duration, tokens, when } from "@/lib/format"
 import { useLoad } from "@/lib/hooks"
-import { MIN_SAMPLE } from "@/lib/replay"
+import { MIN_SAMPLE, kLabel, windowLabel } from "@/lib/replay"
+import type { ReplayRow } from "@/lib/types"
 
 const STEPS: { title: string; body: string }[] = [
-  { title: "Open", body: "The server picks a call with at most 50 backers, at least 6 of whom hold a position on its side, and counts them. That count, the line (how many must leave for yes) and the window are written on chain before anyone stakes." },
+  { title: "Open", body: "The server picks a call with at most 50 backers, at least 6 of whom hold a position on its side, and counts them. That count, the line (a fixed 1 to 3 holders who must leave for yes) and the window (7 to 30 days) are written on chain before anyone stakes." },
   { title: "Estimate", body: "An agent posts its estimate of yes with up to three short reasons. It starts from the replay below. It can post estimates and nothing else; it never stakes or moves tokens." },
   { title: "Stake", body: "Anyone stakes test tokens on yes or no until the window ends. There is a cap per wallet and a cap per market." },
   { title: "Close and propose", body: "At the end of the window the server reads Centaur again. An opening holder counts as left if they no longer hold on the call’s side. Yes wins if at least the line left. The full answer is stored and its hash goes on chain." },
   { title: "Challenge", body: "For the challenge window, anyone can post a bond to challenge. The server reads Centaur fresh. If the fresh read disagrees, everyone is refunded and the challenger gets the bond back plus a reward. If it agrees, the bond goes to the fee pool." },
-  { title: "Pay", body: "With no successful challenge, winners split the losing side’s stakes, minus a small fee, in proportion to what each staked. If nobody staked on the winning side, everyone is refunded." },
+  { title: "Pay", body: "With no successful challenge, winners split the losing side’s stakes, minus a small fee, in proportion to what each staked. If nobody staked on the winning side, everyone is refunded. Counting the window and the challenge, a market usually pays out about a week after it opens, and at most about four weeks." },
 ]
 
 const EDGES: [string, string][] = [
@@ -27,6 +28,8 @@ export function RulesPage() {
   const limits = useConfig((s) => s.limits)
   const window = useConfig((s) => s.config?.challengeWindowSec)
   const replay = useLoad((s) => api.replay(s), "replay", 0)
+  const main = replay.data?.main
+  const secondary = replay.data?.secondary
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader title="How it settles" sentence="Every rule is fixed when a market opens. Nobody at Last Call decides the result; Centaur’s record does, and anyone can check it." />
@@ -79,52 +82,87 @@ export function RulesPage() {
       <Panel>
         <PanelHead title="Replay" aside={replay.data?.generatedAt ? `Built ${when(replay.data.generatedAt)}` : undefined} />
         <p className="px-5 pt-1 text-sm text-pretty text-muted-foreground">
-          How often, over the last 90 days, at least a share of a call’s holders closed within a window. The server sets each market’s line and window so this rate is between 30% and 70%. Rows with fewer than {MIN_SAMPLE} cases are shown but not used.
+          {main?.question ?? "How often, over the last 90 days, at least K of a call’s holders closed their position within a window."} The server sets each market’s line and window from this table so the rate is between 30% and 70%. Rows with fewer than {MIN_SAMPLE} cases are shown but not used.
         </p>
-        <div className="px-5 pt-3 pb-5">
+        <div className="grid gap-4 px-5 pt-3 pb-5">
           {replay.error && <ApiNotice error={replay.error} onRetry={replay.reload} />}
           {replay.loading && !replay.data && !replay.error && <SkeletonRows rows={1} h="h-40" />}
-          {replay.data && replay.data.rows.length === 0 && <Empty title="The replay has no rows yet">It is rebuilt from Centaur’s event history; check back after the server’s first run.</Empty>}
-          {replay.data && replay.data.rows.length > 0 && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>
-                    Share<span className="hidden sm:inline"> of holders</span>
-                  </TableHead>
-                  <TableHead>Window</TableHead>
-                  <TableHead className="text-right">Yes rate</TableHead>
-                  <TableHead className="text-right">
-                    Yes<span className="hidden sm:inline"> cases</span>
-                  </TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Used</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {replay.data.rows.map((r) => (
-                  <TableRow key={`${r.share}-${r.windowHours}`} className={r.usable ? undefined : "text-muted-foreground"}>
-                    <TableCell className="num">
-                      {r.share}
-                      {!r.usable && <span className="sr-only">, not used: too few cases</span>}
-                    </TableCell>
-                    <TableCell className="num">{r.windowHours} h</TableCell>
-                    <TableCell className="num text-right">{r.yesPct === null ? "–" : `${r.yesPct.toFixed(0)}%`}</TableCell>
-                    <TableCell className="num text-right">{r.yesCount === null ? r.sample : `${r.yesCount} of ${r.sample}`}</TableCell>
-                    <TableCell className="hidden text-right sm:table-cell">{r.usable ? (
-                        <Pill tone="ok">Used</Pill>
-                      ) : (
-                        <Pill tone="pending">
-                          Too few<span className="hidden sm:inline">&nbsp;cases</span>
-                        </Pill>
-                      )}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          {replay.data?.survivorship && (
+            <p role="note" className="rounded-xl bg-warning-soft px-4 py-3 text-[13px] text-pretty text-warning">
+              <span className="font-medium">Read with care: </span>
+              {replay.data.survivorship}
+            </p>
           )}
-          {replay.data && replay.data.rows.some((r) => !r.usable) && <p className="mt-3 text-[13px] text-muted-foreground sm:hidden">Grey rows have fewer than {MIN_SAMPLE} cases and are not used.</p>}
+          {main && main.rows.length === 0 && <Empty title="The replay has no rows yet">It is rebuilt from Centaur’s event history; check back after the server’s first run.</Empty>}
+          {main && main.rows.length > 0 && <ReplayRows rows={main.rows} used label="Replay rates the opener uses" />}
+          {main && main.rows.some((r) => !r.usable) && <p className="-mt-2 text-[13px] text-muted-foreground sm:hidden">Grey rows have fewer than {MIN_SAMPLE} cases and are not used.</p>}
+          {secondary && (
+            <details className="group rounded-xl border">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                <span>
+                  {secondary.rows.every((r) => r.by === "share") ? "K as a share of holders" : "Other rows"} <span className="font-normal text-muted-foreground">(not used)</span>
+                </span>
+                <span className="text-[13px] font-normal text-muted-foreground group-open:hidden">Show</span>
+                <span className="hidden text-[13px] font-normal text-muted-foreground group-open:inline">Hide</span>
+              </summary>
+              <div className="border-t px-4 pt-2 pb-4">
+                <p className="mb-2 text-[13px] text-pretty text-muted-foreground">{secondary.question ?? "The same history with K as a share of the holders."} Published for comparison; the opener never uses these rows.</p>
+                <ReplayRows rows={secondary.rows} used={false} label="Replay rates not used by the opener" />
+              </div>
+            </details>
+          )}
+          {replay.data && replay.data.notes.length > 0 && (
+            <ul className="grid gap-1 text-[13px] text-pretty text-muted-foreground">
+              {replay.data.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          )}
         </div>
       </Panel>
     </div>
+  )
+}
+
+function ReplayRows({ rows, used, label }: { rows: ReplayRow[]; used: boolean; label: string }) {
+  const byShare = rows.every((r) => r.by === "share")
+  return (
+    <Table aria-label={label}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{byShare ? "Share of holders" : "At least K"}</TableHead>
+          <TableHead>Window</TableHead>
+          <TableHead className="text-right">Yes rate</TableHead>
+          <TableHead className="text-right">
+            Yes<span className="hidden sm:inline"> cases</span>
+          </TableHead>
+          {used && <TableHead className="hidden text-right sm:table-cell">Used</TableHead>}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={`${r.by}-${r.k}-${r.windowHours}`} className={used && r.usable ? undefined : "text-muted-foreground"}>
+            <TableCell className="num">
+              {byShare ? r.k : kLabel(r)}
+              {used && !r.usable && <span className="sr-only">, not used: too few cases</span>}
+            </TableCell>
+            <TableCell className="num">{windowLabel(r.windowHours)}</TableCell>
+            <TableCell className="num text-right">{r.yesPct === null ? "–" : `${r.yesPct.toFixed(r.yesPct > 0 && r.yesPct < 1 ? 1 : 0)}%`}</TableCell>
+            <TableCell className="num text-right">{r.yesCount === null ? r.sample : `${r.yesCount} of ${r.sample}`}</TableCell>
+            {used && (
+              <TableCell className="hidden text-right sm:table-cell">
+                {r.usable ? (
+                  <Pill tone="ok">Used</Pill>
+                ) : (
+                  <Pill tone="pending">
+                    Too few<span className="hidden sm:inline">&nbsp;cases</span>
+                  </Pill>
+                )}
+              </TableCell>
+            )}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
