@@ -201,11 +201,18 @@ Landing:
 
 ## Status
 
-Updated 16 Dec 2026 after the fixes. Re-run: server unit 60/60, live Centaur 7/7, `make e2e` 14/0/0, `make check-links` ok, `make preview` smoke (`/`, `/app/`, `/api/health`) 200. Details in [TESTING.md](TESTING.md).
+Updated 16 Dec 2026 after the fixes. Re-run: dashboard 104/104, server unit 60/60, live Centaur 7/7, `make e2e` 14/0/0, `make check-links` ok, `make preview` smoke (`/`, `/app/`, `/api/health`) 200. Details in [TESTING.md](TESTING.md).
 
 | ID | Status | Commit |
 |---|---|---|
-| D-01 to D-08 | Being fixed by the dashboard owner | |
+| D-01 | Fixed: a chain-time clock (offset from the latest block, refreshed every 15 s and after each receipt) drives countdowns, tabs and buttons | `0c68a1c` |
+| D-02 | Fixed: markets with no proposal past the timeout say so and offer Release stakes or Refund | `5eaab96` |
+| D-03 | Fixed: rows marked In band, Outside band or Too few cases; "Used" only when the API names the row | `c8f1eae` |
+| D-04 | Fixed: builds fall back to the same origin; `dist` contains no `localhost` | `c93c87a` |
+| D-05 | Fixed: the wallet is checked first; Refund is the main button when a market refunds | `27ddeb2` |
+| D-06 | Fixed: "No market with that id." with a link to Markets, no retry | `30d4efc` |
+| D-07 | Fixed: Back to site uses `VITE_SITE_URL` in dev and `/` in builds | `dd15550` |
+| D-08 | Fixed: K=1 reads "No one leaves" / "At least 1 leaves"; plurals agree | `37ed353` |
 | S-01 | Fixed: both market routes accept `/^\d+$/` only; `0x0`, `0e0`, `+0`, `" 0"` give 404 (new test fails before, passes after) | `0e9bcb9` |
 | S-02 | Fixed: each answer stores `chainId`, `lastCall`, wall-clock `readAt` and `readBlock: { number, timestamp, time }` (chain head at read time); the hash still covers the stored bytes; BUILD.md, unit tests and the e2e answer step updated. The dashboard check hashes raw bytes, so it is unaffected | `43f0ff8` |
 | S-03 | No server change: correct per BUILD.md; handled by D-01 | |
