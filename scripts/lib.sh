@@ -36,6 +36,50 @@ port_busy() {
   fi
 }
 
+# First free TCP port from $1 upward (tries 50), skipping any listed in $2 (space separated).
+# free_port START "TAKEN..."
+free_port() {
+  local p="$1" taken=" ${2:-} " i=0
+  while [ "$i" -lt 50 ]; do
+    case "$taken" in *" $p "*) ;; *) port_busy "$p" || {
+      printf '%s' "$p"
+      return 0
+    } ;; esac
+    p=$((p + 1))
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# True when a live Vite dev server already holds Vite's command lock for project dir $1
+# (Vite 8 refuses a second one unless --bypass-lock is passed). Reads <dir>/node_modules/.vite/lock.
+vite_lock_held() {
+  python3 - "$1/node_modules/.vite/lock" <<'PY'
+import json, os, sys
+d = sys.argv[1]
+try:
+    files = [f for f in os.listdir(d) if f.endswith(".json")]
+except OSError:
+    sys.exit(1)
+for f in files:
+    try:
+        r = json.load(open(os.path.join(d, f)))
+        pid = int(r.get("pid"))
+    except Exception:
+        continue
+    if r.get("command") != "dev":
+        continue
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        continue
+    except PermissionError:
+        pass
+    sys.exit(0)
+sys.exit(1)
+PY
+}
+
 # Poll a URL until it answers 2xx/3xx. wait_http URL SECONDS
 wait_http() {
   local url="$1" secs="${2:-30}" i=0

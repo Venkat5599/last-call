@@ -128,7 +128,9 @@ cp -n server/.env.example server/.env.local   # then put your Centaur key in it
 make dev
 ```
 
-`make dev` starts anvil on 8545, deploys the contracts if they are missing (or the chain was reset), starts the API on 8787, the dashboard on 5173 and the landing on 8080, then prints the URLs. The first run installs npm packages. Ctrl-C stops everything it started.
+`make dev` starts anvil on 8545, deploys the contracts if they are missing (or the chain was reset), starts the API on 8787, the dashboard on 5173 and the landing on 8080, then prints the URLs. The first run installs npm packages. Ctrl-C stops everything it started. A taken port is not fatal: it moves to the next free one and prints it. If another Vite dev server already runs for `dashboard/`, it starts its own with Vite's `--bypass-lock` (set `DASH_BYPASS_LOCK=0` to turn that off). The dashboard gets `VITE_SITE_URL=http://localhost:<web port>/` for its "Back to site" link.
+
+Open the landing through a server (`make dev`, `make preview` or `scripts/serve.mjs`), not as `web/index.html` from disk or from a plain static server: its `/app/` links need the single origin.
 
 | Open | URL |
 |---|---|
@@ -216,8 +218,8 @@ The Centaur key is read only by the server. The server reads the role keys from 
 |---|---|
 | `contracts/.env missing` | Run `make -C contracts wallets` once. |
 | `forge: command not found` | Install Foundry. The scripts add `~/.foundry/bin` to `PATH` themselves. |
-| Dashboard says "not answering", log mentions another Vite dev process | Another Vite server runs for `dashboard/`. Stop it, or run `DASH_BYPASS_LOCK=1 make dev`. |
-| A port is in use | Set `ANVIL_PORT`, `API_PORT`, `DASH_PORT` or `WEB_PORT` for `make dev`; `E2E_ANVIL_PORT` or `E2E_API_PORT` for `make e2e`. |
+| Dashboard says "not answering", log mentions another Vite dev process | Vite 8 allows one dev server per project unless `--bypass-lock` is passed. `make dev` now detects a live Vite dev server for `dashboard/` (its lock in `dashboard/node_modules/.vite/lock`) and passes `--bypass-lock` itself. Force it with `DASH_BYPASS_LOCK=1 make dev`, or turn detection off with `DASH_BYPASS_LOCK=0`. |
+| A port is in use | `make dev` moves to the next free port and prints which (an EVM node with chain id 31337 already on `ANVIL_PORT` is reused). Choose ports with `ANVIL_PORT`, `API_PORT`, `DASH_PORT` or `WEB_PORT`; `E2E_ANVIL_PORT` or `E2E_API_PORT` for `make e2e`. |
 | The app shows no markets | The opener needs `server/data/replay.json`, a Centaur key and live theses with at least 6 holders. Check `.dev/server.log` for `opener:` lines. |
 | `GET /api/health` reports `centaur: "error"` | The key is missing or wrong in `server/.env.local`, or Centaur is down. What the jobs do then: [docs/OPERATIONS.md](docs/OPERATIONS.md). |
 | Wallet transactions fail after restarting anvil | A restarted anvil is a new chain. `make dev` redeploys; reset the account's nonce in the wallet. |

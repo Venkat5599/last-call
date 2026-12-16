@@ -4,7 +4,11 @@
 #   -> landing on a static server (8080, /app redirects to the dashboard, /api is proxied).
 # Ctrl-C stops everything this script started. An anvil that was already running is left alone.
 #
-# Ports can be changed: ANVIL_PORT, API_PORT, DASH_PORT, WEB_PORT.
+# Ports can be changed: ANVIL_PORT, API_PORT, DASH_PORT, WEB_PORT. A port that is already taken
+# is not fatal: the next free one is used and printed (an EVM node with chain id 31337 already on
+# ANVIL_PORT is reused instead).
+# DASH_BYPASS_LOCK=auto (default) passes Vite's --bypass-lock when another Vite dev server for
+# dashboard/ holds its command lock; 1 always passes it, 0 never does.
 # Logs: .dev/*.log at the repo root.
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
@@ -14,11 +18,25 @@ ANVIL_PORT="${ANVIL_PORT:-8545}"
 API_PORT="${API_PORT:-8787}"
 DASH_PORT="${DASH_PORT:-5173}"
 WEB_PORT="${WEB_PORT:-8080}"
-RPC="http://127.0.0.1:$ANVIL_PORT"
 LOGS="$ROOT/.dev"
 mkdir -p "$LOGS"
 
 need anvil cast forge node npm python3 curl
+
+# Pick free ports up front: the server's CORS list and the dashboard's links need the final ones.
+pick_port() { # pick_port NAME WANTED TAKEN
+  local got
+  got="$(free_port "$2" "$3")" || die "no free port near $2 for $1; set ${1}_PORT"
+  [ "$got" = "$2" ] || say "$1: port $2 is taken; using $got" >&2
+  printf '%s' "$got"
+}
+if ! rpc_up "http://127.0.0.1:$ANVIL_PORT" && port_busy "$ANVIL_PORT"; then
+  ANVIL_PORT="$(pick_port ANVIL "$ANVIL_PORT" "")"
+fi
+API_PORT="$(pick_port API "$API_PORT" "$ANVIL_PORT")"
+DASH_PORT="$(pick_port DASH "$DASH_PORT" "$ANVIL_PORT $API_PORT")"
+WEB_PORT="$(pick_port WEB "$WEB_PORT" "$ANVIL_PORT $API_PORT $DASH_PORT")"
+RPC="http://127.0.0.1:$ANVIL_PORT"
 
 [ -f "$ROOT/contracts/.env" ] || die "contracts/.env missing. Create the role wallets first: make -C contracts wallets"
 [ -f "$ROOT/contracts/.env.addresses" ] || die "contracts/.env.addresses missing: make -C contracts wallets"
@@ -116,18 +134,28 @@ if [ -f "$ROOT/dashboard/package.json" ]; then
     DASH_STATUS="port $DASH_PORT already in use"
   else
     ensure_node_modules "$ROOT/dashboard" || die "npm install failed in dashboard/"
+    BYPASS=""
+    case "${DASH_BYPASS_LOCK:-auto}" in
+      1) BYPASS=1 ;;
+      0) ;;
+      *) if vite_lock_held "$ROOT/dashboard"; then
+        BYPASS=1
+        say "dashboard: another Vite dev server runs for dashboard/; starting this one with --bypass-lock"
+      fi ;;
+    esac
     (
       cd "$ROOT/dashboard"
-      # DASH_BYPASS_LOCK=1 lets this run next to another Vite dev server of the same project.
-      if [ "${DASH_BYPASS_LOCK:-0}" = 1 ]; then set -- --bypass-lock; else set --; fi
-      VITE_API_BASE="http://localhost:$API_PORT" exec npx vite --port "$DASH_PORT" --strictPort --host 127.0.0.1 "$@"
+      # --bypass-lock lets this run next to another Vite dev server of the same project (Vite 8 lock).
+      if [ -n "$BYPASS" ]; then set -- --bypass-lock; else set --; fi
+      VITE_API_BASE="http://localhost:$API_PORT" VITE_SITE_URL="http://localhost:$WEB_PORT/" \
+        exec npx vite --port "$DASH_PORT" --strictPort --host 127.0.0.1 "$@"
     ) >"$LOGS/dashboard.log" 2>&1 &
     PIDS="$PIDS $!"
     NAMES="$NAMES dashboard"
     if wait_http "http://127.0.0.1:$DASH_PORT/app/" 45; then
       DASH_STATUS="ok"
     elif grep -q "another Vite dev process" "$LOGS/dashboard.log" 2>/dev/null; then
-      DASH_STATUS="another Vite dev server runs for dashboard/; stop it or rerun with DASH_BYPASS_LOCK=1"
+      DASH_STATUS="another Vite dev server runs for dashboard/; rerun with DASH_BYPASS_LOCK=1"
     else
       DASH_STATUS="not answering; see .dev/dashboard.log"
     fi
