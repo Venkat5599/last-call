@@ -201,6 +201,18 @@ createServer(async (req, res) => {
     res.end(raw ? body : JSON.stringify(body))
   }
   try {
+    // Test-only time controls, for checking the dashboard against chain time (QA D-01, D-02):
+    //   /__warp?sec=N  moves the chain N seconds ahead and mines a block
+    //   /__expire?id=N anyone's expire(N), once the 7 day resolve timeout has passed
+    if (url.pathname === "/__warp") {
+      await pub.request({ method: "evm_increaseTime", params: [Number(url.searchParams.get("sec") ?? 0)] })
+      await pub.request({ method: "evm_mine" })
+      return send(200, { chainTime: new Date((await now()) * 1000).toISOString() })
+    }
+    if (url.pathname === "/__expire") {
+      await call(s3, lastCall, LC.abi, "expire", [BigInt(url.searchParams.get("id") ?? -1)])
+      return send(200, { expired: Number(url.searchParams.get("id")) })
+    }
     if (url.pathname === "/api/config") return send(200, { chainId: 31337, rpcUrl: RPC, lastCall, token, challengeWindowSec: 3600 })
     if (url.pathname === "/api/health") return send(200, { ok: true, chainId: 31337, lastCall, centaur: "ok", lastOpenRun: null, lastProposeRun: null })
     if (url.pathname === "/api/replay") return send(200, replay)
