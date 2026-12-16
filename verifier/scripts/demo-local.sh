@@ -20,6 +20,7 @@
 #      -> verifier check (dry run): disagree, would challenge
 #      -> verifier check --challenge (funded anvil test wallet): approve + challenge, on chain
 #   4. the server's challenge responder re-reads and resolves; the chain status is printed
+#   5. watch mode for two passes
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../../scripts/lib.sh
@@ -207,3 +208,13 @@ for id in "$A" "$B"; do
 done
 say "watcher token balance: $(cast call "$TOKEN" "balanceOf(address)(uint256)" "$WATCHER" --rpc-url "$RPC" | first)"
 grep 'responder:' "$WORK/server.log" | sed 's/^/server log: /' || true
+
+say ""
+say "== 5. watch mode (two passes, 6 s apart), then stop"
+verify watch --interval-min 0.1 >"$WORK/watch.log" 2>&1 &
+WATCH_PID=$!
+PIDS="$PIDS $WATCH_PID"
+sleep 12
+kill -TERM -- "-$WATCH_PID" 2>/dev/null || kill -TERM "$WATCH_PID" 2>/dev/null || true
+sleep 1
+cat "$WORK/watch.log"
