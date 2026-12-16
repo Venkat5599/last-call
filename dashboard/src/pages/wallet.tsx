@@ -140,7 +140,7 @@ function MyStakes() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, client, config, ids, revision])
 
-  const now = Date.now()
+  const now = useNow(1000)
   return (
     <Panel>
       <PanelHead title="My stakes" />

@@ -61,7 +61,7 @@ function Detail({ m, chain }: { m: MarketDetail; chain: MarketChainState }) {
       {/* Phones: the numbers, then the action, then the details. Desktop: the action stays in a side column. */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <Glance m={m} yes={yes} no={no} status={status} />
+          <Glance m={m} yes={yes} no={no} staking={staking} />
         </div>
         <aside className="grid min-w-0 grid-cols-1 gap-6 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {staking ? <StakePanel m={m} chain={chain} yes={yes} no={no} /> : <ProposalPanel m={m} chain={chain} status={status} />}
@@ -79,7 +79,7 @@ function Detail({ m, chain }: { m: MarketDetail; chain: MarketChainState }) {
   )
 }
 
-function Glance({ m, yes, no, status }: { m: MarketDetail; yes: bigint; no: bigint; status: string }) {
+function Glance({ m, yes, no, staking }: { m: MarketDetail; yes: bigint; no: bigint; staking: boolean }) {
   return (
     <Panel className="px-5 py-5">
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
@@ -100,9 +100,9 @@ function Glance({ m, yes, no, status }: { m: MarketDetail; yes: bigint; no: bigi
           </p>
         </div>
         <div>
-          <p className="text-[13px] text-muted-foreground">{status === "open" ? "Staking closes" : "Staking closed"}</p>
-          <p className="mt-1 text-[20px] leading-tight">{status === "open" ? <Countdown to={m.closesAt} prefix="in" /> : when(m.closesAt)}</p>
-          {status === "open" && <p className="mt-2 text-[13px] text-muted-foreground">{when(m.closesAt)}</p>}
+          <p className="text-[13px] text-muted-foreground">{staking ? "Staking closes" : "Staking closed"}</p>
+          <p className="mt-1 text-[20px] leading-tight">{staking ? <Countdown to={m.closesAt} prefix="in" /> : when(m.closesAt)}</p>
+          {staking && <p className="mt-2 text-[13px] text-muted-foreground">{when(m.closesAt)}</p>}
         </div>
       </div>
       {m.estimate && m.estimate.reasons.length > 0 && (

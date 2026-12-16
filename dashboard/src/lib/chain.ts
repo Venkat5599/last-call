@@ -4,6 +4,7 @@ import { create } from "zustand"
 
 import { lastCallAbi, OUTCOME, SPEC_LIMITS, STATUS } from "@/lib/abi"
 import { api } from "@/lib/api"
+import { syncChainClock } from "@/lib/clock"
 import type { AppConfig } from "@/lib/types"
 
 export function chainFor(cfg: AppConfig): Chain {
@@ -53,15 +54,20 @@ export const useConfig = create<ConfigState>((set, get) => ({
 }))
 
 let started = false
+/** Every 15 s the latest block's timestamp resets the chain clock (src/lib/clock.ts). */
+export const CLOCK_SYNC_MS = 15_000
+
 /** Load the config once, then retry every 10 s while it fails (the server may start later). */
 export function startConfig() {
   if (started) return
   started = true
   const tick = async () => {
     await useConfig.getState().load()
+    await syncChainClock(useConfig.getState().client)
     setTimeout(tick, useConfig.getState().config ? 60_000 : 10_000)
   }
   tick()
+  setInterval(() => syncChainClock(useConfig.getState().client), CLOCK_SYNC_MS)
 }
 
 async function readLimits(client: PublicClient, cfg: AppConfig): Promise<Limits> {

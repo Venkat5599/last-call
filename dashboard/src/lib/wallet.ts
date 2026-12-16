@@ -3,6 +3,7 @@ import { create } from "zustand"
 
 import { ERROR_WORDS, lastCallFullAbi, tokenAbi, tokenFullAbi } from "@/lib/abi"
 import { chainFor, chainName, useConfig } from "@/lib/chain"
+import { syncChainClock } from "@/lib/clock"
 
 type Eip1193 = { request: (a: { method: string; params?: unknown[] | object }) => Promise<unknown>; on?: (e: string, f: (...a: never[]) => void) => void; removeListener?: (e: string, f: (...a: never[]) => void) => void }
 type Announced = { info: { uuid: string; name: string; icon: string; rdns: string }; provider: Eip1193 }
@@ -178,6 +179,8 @@ async function send(call: Call, marketId: number | null): Promise<boolean> {
     const receipt = await client.waitForTransactionReceipt({ hash })
     if (receipt.status !== "success") throw new Error("The transaction was mined but reverted.")
     patch(id, { status: "confirmed" })
+    // The receipt's block is the freshest chain time there is; read it before pages re-render.
+    await syncChainClock(client)
     set({ revision: get().revision + 1 })
     return true
   } catch (e) {

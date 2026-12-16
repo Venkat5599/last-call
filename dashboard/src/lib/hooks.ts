@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-/** A clock that ticks every `ms`; used by countdowns. */
+import { useClock } from "@/lib/clock"
+
+/** Chain time (ms) that ticks every `ms`; used by countdowns and every open/closed check. */
 export function useNow(ms = 1000) {
-  const [now, setNow] = useState(() => Date.now())
+  const offset = useClock((s) => s.offsetMs)
+  const [wall, setWall] = useState(() => Date.now())
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms)
+    const t = setInterval(() => setWall(Date.now()), ms)
     return () => clearInterval(t)
   }, [ms])
-  return now
+  return wall + offset
 }
 
 export type Load<T> = { data: T | undefined; error: Error | null; loading: boolean; reload: () => void }

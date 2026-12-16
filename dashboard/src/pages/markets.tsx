@@ -4,34 +4,36 @@ import { PageHeader } from "@/components/page"
 import { ApiNotice, Countdown, Empty, HoldersFigure, PoolBar, SkeletonRows, StatusPill, sideWords } from "@/components/market"
 import { api } from "@/lib/api"
 import { poolToUnits, tokens } from "@/lib/format"
-import { useLoad } from "@/lib/hooks"
+import { useLoad, useNow } from "@/lib/hooks"
 import { href } from "@/lib/router"
 import type { MarketView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-function stakingClosed(m: MarketView) {
+/** Past its close in chain time (`now` from useNow), whatever the chain's status still says. */
+export function stakingClosed(m: MarketView, now: number) {
   const t = new Date(m.closesAt).getTime()
-  return !Number.isNaN(t) && t <= Date.now()
+  return !Number.isNaN(t) && t <= now
 }
 
 const TABS = [
-  { key: "open", label: "Open", match: (m: MarketView) => m.status === "open" && !stakingClosed(m) },
+  { key: "open", label: "Open", match: (m: MarketView, now: number) => m.status === "open" && !stakingClosed(m, now) },
   // Open on chain but past its close: no result proposed yet, so it is waiting too.
-  { key: "waiting", label: "Waiting on a result", match: (m: MarketView) => m.status === "proposed" || m.status === "challenged" || (m.status === "open" && stakingClosed(m)) },
+  { key: "waiting", label: "Waiting on a result", match: (m: MarketView, now: number) => m.status === "proposed" || m.status === "challenged" || (m.status === "open" && stakingClosed(m, now)) },
 ] as const
 
 export function MarketsPage() {
   const list = useLoad((s) => api.markets("all", s), "markets-all", 15_000)
+  const now = useNow(1000)
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("open")
   const current = TABS.find((t) => t.key === tab)!
-  const rows = (list.data ?? []).filter(current.match).sort((a, b) => new Date(a.closesAt).getTime() - new Date(b.closesAt).getTime())
+  const rows = (list.data ?? []).filter((m) => current.match(m, now)).sort((a, b) => new Date(a.closesAt).getTime() - new Date(b.closesAt).getTime())
 
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader title="Markets" sentence="Each market asks whether a call’s own backers close their positions within a window of 7 to 30 days. Stake test tokens on yes or no; most results come in about a week, some take up to four." />
       <div role="group" aria-label="Show markets that are" className="flex gap-1 border-b">
         {TABS.map((t) => {
-          const n = list.data?.filter(t.match).length
+          const n = list.data?.filter((m) => t.match(m, now)).length
           return (
             <button
               key={t.key}
@@ -70,6 +72,7 @@ export function MarketsPage() {
 }
 
 export function MarketCard({ m }: { m: MarketView }) {
+  const now = useNow(1000)
   const yes = poolToUnits(m.pool.yes)
   const no = poolToUnits(m.pool.no)
   return (
@@ -95,7 +98,7 @@ export function MarketCard({ m }: { m: MarketView }) {
           <dd className="num mt-0.5 text-[17px]">{m.estimate ? `${Math.round(m.estimate.pct)}%` : "–"}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-muted-foreground">{m.status === "open" ? (stakingClosed(m) ? "Result" : "Closes") : "Challenge window"}</dt>
+          <dt className="text-muted-foreground">{m.status === "open" ? (stakingClosed(m, now) ? "Result" : "Closes") : "Challenge window"}</dt>
           <dd className="mt-0.5">
             {m.status === "open" ? <Countdown to={m.closesAt} prefix="in" done="Waiting for the server" /> : m.challengeEndsAt ? <Countdown to={m.challengeEndsAt} prefix="ends in" done="Ended" /> : "–"}
           </dd>
