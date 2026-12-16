@@ -45,6 +45,15 @@ describe("Centaur client", () => {
     expect(await c.getThesis(5, { fresh: true })).toBeNull();
   });
 
+  it("keeps a 404 in the replay page cache, so a rerun does not read a deleted thesis again", async () => {
+    const dir = (await import("node:fs")).mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "lc-cache-"));
+    const { f, urls } = fakeFetch([fail(404, { success: false, error: { code: "THESIS_NOT_FOUND", message: "No thesis" } })]);
+    const opts = { apiKey: KEY, fetchImpl: f, diskCacheDir: dir, log: () => {} };
+    expect(await new CentaurClient(opts).getThesis(5)).toBeNull();
+    expect(await new CentaurClient(opts).getThesis(5)).toBeNull();
+    expect(urls).toHaveLength(1);
+  });
+
   it("serves last-good for cached reads but never for fresh reads", async () => {
     const { f } = fakeFetch([ok({ theses: [{ id: 1 }] }), fail(503), fail(503)]);
     const logs: string[] = [];

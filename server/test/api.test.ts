@@ -112,7 +112,7 @@ describe("HTTP API", () => {
   it("health, config, replay and candidates", async () => {
     const { app } = await appWithMarket();
     const h = await (await app.request("/api/health")).json();
-    expect(Object.keys(h).sort()).toEqual(["centaur", "chainId", "lastCall", "lastOpenRun", "lastProposeRun", "ok"]);
+    expect(Object.keys(h).sort()).toEqual(["centaur", "chainId", "lastCall", "lastOpenRun", "lastProposeRun", "lastWatchRun", "ok"]);
     expect(h).toMatchObject({ ok: true, chainId: 31337, centaur: "ok" });
     const c = await (await app.request("/api/config")).json();
     expect(c).toEqual({
