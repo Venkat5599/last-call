@@ -40,13 +40,13 @@ export function shortHash(h: string, lead = 6, tail = 4): string {
   return h.length <= lead + tail + 2 ? h : `${h.slice(0, lead + 2)}…${h.slice(-tail)}`
 }
 
-/** "2 h 14 min", "3 d 4 h", "48 s". Null-safe for past times. */
+/** "2 h 14 min", "6 days 4 h", "1 day", "48 s". Null-safe for past times. Markets run 7 to 30 days, so days lead. */
 export function duration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
   const d = Math.floor(s / 86400)
   const h = Math.floor((s % 86400) / 3600)
   const m = Math.floor((s % 3600) / 60)
-  if (d > 0) return `${d} d ${h} h`
+  if (d > 0) return `${d} ${d === 1 ? "day" : "days"}${h > 0 ? ` ${h} h` : ""}`
   if (h > 0) return m > 0 ? `${h} h ${m} min` : `${h} h`
   if (m > 0) return `${m} min ${s % 60} s`
   return `${s} s`

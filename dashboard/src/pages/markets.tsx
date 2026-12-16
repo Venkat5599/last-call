@@ -22,7 +22,7 @@ export function MarketsPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader title="Markets" sentence="Each market asks whether a call’s own backers keep their positions. Stake test tokens on yes or no." />
+      <PageHeader title="Markets" sentence="Each market asks whether a call’s own backers close their positions within a window of 7 to 30 days. Stake test tokens on yes or no; most results come in about a week, some take up to four." />
       <div role="group" aria-label="Show markets that are" className="flex gap-1 border-b">
         {TABS.map((t) => {
           const n = list.data?.filter(t.match).length
