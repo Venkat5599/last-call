@@ -7,6 +7,7 @@ import type { MarketOnChain } from "../chain/viem.js";
 import { filterCitations, stripXLinks } from "../core/citations.js";
 import { reasonsHash } from "../core/estimate.js";
 import { windowLabel } from "../core/kw.js";
+import { reasonQuestion } from "../core/reason.js";
 import { readAnswerBytes } from "../core/answer.js";
 import { holdersNow } from "../jobs/settle.js";
 import type { Store } from "../store.js";
@@ -28,6 +29,10 @@ export type MarketView = {
   status: "open" | "proposed" | "challenged" | "settled" | "refunding";
   outcome: "yes" | "no" | "invalid" | null;
   challengeEndsAt: string | null;
+  /** Reason markets: the wrongIf line the question is about (recorded at open); null on Backers markets. */
+  wrongIf?: string | null;
+  /** Reason markets: the watcher saw the thesis end (or get deleted/merged) before close; null otherwise. */
+  thesisEnded?: { reason: string; endedAt: string | null; seenAt: string } | null;
 };
 
 export type MarketDetail = MarketView & {
@@ -55,7 +60,10 @@ function utcLabel(sec: number) {
 }
 
 export function questionFor(m: MarketOnChain, windowHours: number | null): string {
-  if (m.kind === 1) return `Will this reason be proven wrong before ${utcLabel(m.closesAt)}?`;
+  if (m.kind === 1) {
+    if (windowHours) return reasonQuestion(Math.round(windowHours / 24));
+    return `Will this reason be proven wrong before ${utcLabel(m.closesAt)}?`;
+  }
   if (windowHours)
     return `Will at least ${m.threshold} of the ${m.openingHolders} holders close their position within ${windowLabel(windowHours)}?`;
   return `Will at least ${m.threshold} of the ${m.openingHolders} holders close their position before ${utcLabel(m.closesAt)}?`;
@@ -156,7 +164,13 @@ export class Views {
       status: STATUS[m.status],
       outcome: outcomeOf(m, this.d.index.resolutions.get(m.id), this.d.index.expired.has(m.id)),
       challengeEndsAt: m.challengeEndsAt ? iso(m.challengeEndsAt) : null,
+      ...(m.kind === 1 ? { wrongIf: meta?.wrongIf ?? detail?.thesis.wrongIf ?? null, thesisEnded: this.seen(m.id) } : {}),
     };
+  }
+
+  private seen(id: number): MarketView["thesisEnded"] {
+    const r = this.d.store.getState().reasonWatch?.[`${this.d.store.lastCall.toLowerCase()}:${id}`];
+    return r ? { reason: r.reason, endedAt: r.endedAt, seenAt: r.seenAt } : null;
   }
 
   async detail(m: MarketOnChain): Promise<MarketDetail> {

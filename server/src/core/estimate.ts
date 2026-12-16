@@ -93,3 +93,45 @@ export function numbersCheck(text: string[], facts: Record<string, number | null
 export function reasonsHash(reasons: string[]): Hex {
   return keccak256(new TextEncoder().encode(JSON.stringify(reasons)));
 }
+
+/** Inputs of the Reason-market estimate. Every number in its reasons must be one of these values. */
+export type ReasonEstimateFacts = {
+  /** Replay rate: running theses of this horizon proven wrong within windowDays. */
+  basePct: number;
+  baseSample: number;
+  windowDays: number;
+  backers: number;
+  /** Backers who closed a position on the thesis side in the last `recentHours`. */
+  recentCloses: number;
+  recentHours: number;
+  /** Total backers of the opposing theses (debate counterparts), null when there is none. */
+  opposingBackers: number | null;
+};
+
+/**
+ * Reason market estimate, plain rules, no model:
+ * - start at the Reason replay rate for the thesis horizon and window;
+ * - add 5 points per backer who closed on the thesis side in the last 24 h (at most 3 counted);
+ * - add 5 points when the opposing theses have at least half as many backers as this one;
+ * - clamp to 1..99.
+ */
+export type ReasonEstimate = { pct: number; bps: number; reasons: string[]; facts: ReasonEstimateFacts & { estimatePct: number } };
+
+export function estimateReason(f: ReasonEstimateFacts): ReasonEstimate {
+  let p = f.basePct;
+  p += CLOSE_STEP * Math.min(f.recentCloses, CLOSE_CAP);
+  const opposingStrong = f.opposingBackers !== null && f.opposingBackers > 0 && f.opposingBackers * 2 >= f.backers;
+  if (opposingStrong) p += OPPOSING_STEP;
+  const pct = Math.min(99, Math.max(1, Math.round(p)));
+  const reasons: string[] = [
+    `Past theses like this were proven wrong within ${f.windowDays} days ${f.basePct}% of the time over ${f.baseSample} windows, so the estimate starts there and ends at ${pct}%.`,
+    f.recentCloses === 0
+      ? `No backer closed a position on this side in the last ${f.recentHours} hours.`
+      : `${f.recentCloses} ${f.recentCloses === 1 ? "backer" : "backers"} closed a position on this side in the last ${f.recentHours} hours.`,
+  ];
+  if (f.opposingBackers !== null) reasons.push(`The opposing view has ${f.opposingBackers} backers against ${f.backers} for this one.`);
+  const facts = { ...f, estimatePct: pct };
+  const check = numbersCheck(reasons, facts);
+  if (!check.ok) throw new Error(`estimate text has numbers not in the inputs: ${check.unknown.join(", ")}`);
+  return { pct, bps: pct * 100, reasons, facts };
+}

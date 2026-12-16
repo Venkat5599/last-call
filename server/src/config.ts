@@ -33,6 +33,8 @@ export type Config = {
   proposerIntervalMin: number;
   chainPollSec: number;
   maxOpenPerRun: number;
+  maxReasonPerRun: number;
+  reasonWatchIntervalMin: number;
 };
 
 const resolveFromServer = (p: string) => (path.isAbsolute(p) ? p : path.resolve(SERVER_ROOT, p));
@@ -59,6 +61,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     proposerIntervalMin: Number(env.PROPOSER_INTERVAL_MIN || 5),
     chainPollSec: Number(env.CHAIN_POLL_SEC || 15),
     maxOpenPerRun: Number(env.MAX_OPEN_PER_RUN || 3),
+    maxReasonPerRun: env.MAX_REASON_OPEN_PER_RUN ? Number(env.MAX_REASON_OPEN_PER_RUN) : 2,
+    reasonWatchIntervalMin: Number(env.REASON_WATCH_INTERVAL_MIN || 10),
   };
 }
 

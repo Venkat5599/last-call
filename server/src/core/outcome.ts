@@ -1,4 +1,5 @@
 import type { ThesisDetail } from "../centaur/types.js";
+import { reasonVerdict, thesisEnd as endOf } from "./reason.js";
 
 export type Outcome = "yes" | "no" | "invalid";
 
@@ -16,27 +17,17 @@ export function backersOutcome(
   return { closed, stillHolding: ids.length - closed, outcome: closed >= threshold ? "yes" : "no" };
 }
 
-/** Best-effort read of when and how a thesis ended. */
+/** When and how a thesis ended (`end.reason`, `end.at`); null while it runs. */
 export function thesisEnd(t: ThesisDetail["thesis"]): { invalidated: boolean; at: number | null } | null {
-  const end = t.end as Record<string, unknown> | null;
-  const invalidStatus = t.status === "invalidated";
-  if (!end && !invalidStatus) return null;
-  const vals = end ? Object.values(end).map((v) => String(v).toLowerCase()) : [];
-  const invalidated = invalidStatus || vals.includes("invalidated") || vals.includes("proven_wrong");
-  const atRaw = end ? (end.at ?? end.endedAt ?? end.time ?? end.decidedAt) : undefined;
-  const at = typeof atRaw === "string" ? Date.parse(atRaw) : null;
-  return { invalidated, at: at !== null && Number.isFinite(at) ? at : null };
+  const e = endOf(t);
+  return e ? { invalidated: e.reason === "invalidated", at: e.at } : null;
 }
 
 /**
- * Reason market: YES if the thesis ended as proven wrong before close; NO if still active
- * or ended any other way; INVALID if the thesis was deleted (null) or merged into another.
+ * Reason market: YES if the thesis ended as proven wrong before close; NO if still running,
+ * ended any other way, or ended after close; INVALID if the thesis was deleted or merged, or
+ * ended with no readable date. `reasonVerdict` gives the note stored with the answer.
  */
 export function reasonOutcome(d: ThesisDetail | null, thesisId: number, closesAtMs: number): Outcome {
-  if (!d) return "invalid";
-  if (d.thesisId !== thesisId || d.thesis.id !== thesisId) return "invalid";
-  const end = thesisEnd(d.thesis);
-  if (!end) return "no";
-  if (end.invalidated && (end.at === null || end.at < closesAtMs)) return "yes";
-  return "no";
+  return reasonVerdict(d, thesisId, closesAtMs).outcome;
 }

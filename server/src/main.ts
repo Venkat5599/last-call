@@ -5,7 +5,8 @@ import { ChainIndex } from "./chain/index.js";
 import { checkExportedAbi, ViemChain } from "./chain/viem.js";
 import { loadConfig, loadRoleKeys } from "./config.js";
 import { createApp, replayLoader } from "./api/app.js";
-import { runOpener, } from "./jobs/opener.js";
+import { runOpener } from "./jobs/opener.js";
+import { runReasonWatch } from "./jobs/reason.js";
 import { runProposer, runResponder } from "./jobs/proposer.js";
 import type { Ctx } from "./jobs/context.js";
 import { Store } from "./store.js";
@@ -38,7 +39,7 @@ async function connectChain(): Promise<boolean> {
     log(`chain: cannot read ${cfg.rpcUrl}: ${(e as Error).message.split("\n")[0]}`);
     return false;
   }
-  const ctx: Ctx = { dataDir: cfg.dataDir, publicBaseUrl: cfg.publicBaseUrl, maxOpenPerRun: cfg.maxOpenPerRun, centaur, chain, index, store, replay, log };
+  const ctx: Ctx = { dataDir: cfg.dataDir, publicBaseUrl: cfg.publicBaseUrl, maxOpenPerRun: cfg.maxOpenPerRun, maxReasonPerRun: cfg.maxReasonPerRun, centaur, chain, index, store, replay, log };
   chainState = { index, store, ctx };
   const roles = Object.entries(keys).filter(([, v]) => v).map(([k]) => k);
   log(`chain: LastCall ${dep.lastCall} on ${cfg.chainId}, ${index.markets.size} markets rebuilt from events; keys: ${roles.join(", ") || "none"}`);
@@ -90,6 +91,8 @@ async function main() {
   if (cfg.jobs) {
     every(cfg.openerIntervalMin * 60_000, "opener", async () => chainState && runOpener(chainState.ctx));
     every(cfg.proposerIntervalMin * 60_000, "proposer", async () => chainState && runProposer(chainState.ctx));
+    // Reason markets: poll their theses for an end (no webhooks); proposals still wait for closesAt.
+    every(cfg.reasonWatchIntervalMin * 60_000, "watch", async () => chainState && runReasonWatch(chainState.ctx));
   } else log("jobs: off (JOBS=off); serving the API only");
 }
 

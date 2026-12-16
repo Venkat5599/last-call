@@ -53,8 +53,13 @@ export type Answer =
       readAt: string;
       readBlock: ReadBlock;
       closesAt: string;
-      thesis: { id: number; status: string; end: unknown } | null;
+      /** The rule applied, in words (fixed for every Reason market). */
+      rule?: string;
+      /** The thesis as read: status and Centaur's full `end` object ({ at, reason, ... } or null). */
+      thesis: { id: number; status: string; end: unknown; title?: string; wrongIf?: string; horizon?: string | null } | null;
       mergedInto: number | null;
+      /** How the thesis ended, read from `end` (null while running). */
+      ended?: { reason: string; at: string | null } | null;
       outcome: "yes" | "no" | "invalid";
       note?: string;
     }

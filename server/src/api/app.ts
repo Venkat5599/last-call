@@ -69,6 +69,7 @@ export function createApp(deps: AppDeps) {
       centaur,
       lastOpenRun: st?.lastOpenRun ?? null,
       lastProposeRun: st?.lastProposeRun ?? null,
+      lastWatchRun: st?.lastWatchRun ?? null,
     });
   });
 

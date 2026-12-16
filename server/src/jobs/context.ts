@@ -10,6 +10,8 @@ export type Ctx = {
   dataDir: string;
   publicBaseUrl: string;
   maxOpenPerRun: number;
+  /** Reason markets opened per run (default 2). */
+  maxReasonPerRun?: number;
   centaur: CentaurPort;
   chain: ChainPort;
   index: ChainIndex;

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Hex } from "viem";
 import type { Holder } from "./core/holders.js";
-import type { EstimateFacts } from "./core/estimate.js";
+import type { EstimateFacts, ReasonEstimateFacts } from "./core/estimate.js";
 
 /** Off-chain facts recorded when a market opens. Tied to one contract address. */
 export type MarketMeta = {
@@ -18,6 +18,11 @@ export type MarketMeta = {
   /** Legacy: share-based K label from markets opened before fixed K. Not written any more. */
   share?: string;
   baseRate: { pct: number; sample: number };
+  /** "reason" for Reason markets (kind 1); absent on Backers markets. */
+  kind?: "backers" | "reason";
+  /** Reason markets: the wrongIf line and horizon read at open. */
+  wrongIf?: string;
+  horizon?: string;
 };
 
 export type EstimateRecord = {
@@ -26,7 +31,7 @@ export type EstimateRecord = {
   bps: number;
   reasons: string[];
   reasonsHash: Hex;
-  facts: EstimateFacts & { estimatePct: number };
+  facts: (EstimateFacts | ReasonEstimateFacts) & { estimatePct: number };
   postedAt: string;
 };
 
@@ -37,6 +42,21 @@ export type JobState = {
   failures: Record<string, string>;
   /** Importance readings per thesis, newest last, at most 10 kept. */
   importance: Record<string, { at: string; value: number }[]>;
+  /** Last run of the Reason watcher (polls theses of open Reason markets every 10 min). */
+  lastWatchRun?: string | null;
+  /** Reason markets whose thesis was seen ended (or deleted/merged) before close, by "<lastCall>:<marketId>". */
+  reasonWatch?: Record<string, ReasonSeen>;
+};
+
+export type ReasonSeen = {
+  marketId: number;
+  thesisId: number;
+  /** When the watcher first saw it. */
+  seenAt: string;
+  /** "invalidated", "expired", ... or "deleted" / "merged". */
+  reason: string;
+  /** end.at from Centaur, ISO; null when unknown. */
+  endedAt: string | null;
 };
 
 function readJson<T>(file: string): T | null {

@@ -5,6 +5,7 @@ import { chooseKW, type KWChoice, type ReplayFile } from "../core/kw.js";
 import { estimate, reasonsHash, type EstimateFacts } from "../core/estimate.js";
 import type { Store, MarketMeta } from "../store.js";
 import { HOUR_MS, type Ctx } from "./context.js";
+import { openReasonMarkets } from "./reason.js";
 
 export type Candidate = {
   thesisId: number;
@@ -70,7 +71,7 @@ export function recordImportance(store: Store, theses: Thesis[], now = Date.now(
   });
 }
 
-/** Opener job: open up to N Backers markets on eligible theses without an active market. */
+/** Opener job: open up to N Backers markets, then up to 2 Reason markets, on theses without an active market. */
 export async function runOpener(ctx: Ctx): Promise<number[]> {
   const opened: number[] = [];
   try {
@@ -113,6 +114,13 @@ export async function runOpener(ctx: Ctx): Promise<number[]> {
       } catch (e) {
         ctx.log(`agent: estimate for market ${id} failed: ${(e as Error).message}`);
       }
+    }
+    // Reason markets (kind 1): at most 2 per run, never on a thesis with an open market.
+    for (const c of cands.slice(0, ctx.maxOpenPerRun)) active.add(c.thesisId);
+    try {
+      opened.push(...(await openReasonMarkets(ctx, replay, listed, active)));
+    } catch (e) {
+      ctx.log(`opener: Reason markets failed: ${(e as Error).message}`);
     }
   } finally {
     ctx.store.updateState((s) => (s.lastOpenRun = new Date().toISOString()));

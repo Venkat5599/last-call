@@ -3,6 +3,10 @@ import type { Side, ThesisDetail } from "../centaur/types.js";
 import type { AnswerHolder, Answer, ReadBlock } from "../core/answer.js";
 import { holdsAt, rebuildIntervals, type Holder } from "../core/holders.js";
 import { backersOutcome, reasonOutcome } from "../core/outcome.js";
+import { reasonVerdict, thesisEnd } from "../core/reason.js";
+
+export const REASON_RULE =
+  "YES if the thesis ended as proven wrong (end.reason invalidated) with end.at before closesAt; NO if it was still running at closesAt or ended any other way; INVALID (refund) if it was deleted or merged, or ended with no date.";
 import type { MarketOnChain } from "../chain/viem.js";
 import type { MarketMeta } from "../store.js";
 
@@ -53,15 +57,20 @@ export async function buildAnswer(
     closesAt: new Date(m.closesAt * 1000).toISOString(),
   };
   if (m.kind === 1) {
-    const outcome = reasonOutcome(d, m.thesisId, m.closesAt * 1000);
+    const v = reasonVerdict(d, m.thesisId, m.closesAt * 1000);
+    const end = d ? thesisEnd(d.thesis) : null;
     return {
       kind: "reason",
       ...b,
       thesisId: m.thesisId,
-      thesis: d ? { id: d.thesis.id, status: d.thesis.status, end: d.thesis.end ?? null } : null,
+      rule: REASON_RULE,
+      thesis: d
+        ? { id: d.thesis.id, status: d.thesis.status, end: d.thesis.end ?? null, title: d.thesis.title, wrongIf: d.thesis.wrongIf, horizon: d.thesis.horizon ?? null }
+        : null,
       mergedInto: d && d.thesisId !== m.thesisId ? d.thesisId : null,
-      outcome,
-      ...(d ? {} : { note: "Thesis not found: deleted. Refund." }),
+      ended: end ? { reason: end.reason, at: end.atIso } : null,
+      outcome: v.outcome,
+      note: v.note,
     };
   }
   const empty = { side: (d?.thesis.side ?? "long") as Side, assetId: d?.thesis.assetId ?? null, holders: [], closed: 0, stillHolding: 0 };
