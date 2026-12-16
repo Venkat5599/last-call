@@ -121,3 +121,193 @@ Captured from the live site at 1440x900 on 16 Dec 2026.
 <td width="50%"><img src="docs/media/live-replay.webp" alt="Replay table"><br><sub><b>Replay</b> — K = 1 within 7 days came true in 147 of 317 windows (46%), the shortest row in the 30% to 70% band.</sub></td>
 </tr>
 </table>
+
+## Without Centaur, there is no Last Call
+
+| Last Call needs | Only Centaur gives | Without it |
+|---|---|---|
+| A call tied to real positions | Theses with backers and each backer's current holding side | Opinions with nothing at stake |
+| A count of who is still in | `backers.total` and `backers.items[].holding` per thesis | No way to settle a Backers market |
+| A rule fixed before anyone stakes | The thesis's `wrongIf` line and its time frame | A rule we would have to invent |
+| A neutral ending | The thesis verdict (proven wrong, played out, expired) with citations | Our own judgement, which no one should trust |
+| A way to know a reason ended | The thesis `status` and `end` (`at`, `reason`), read every 10 minutes | No settlement source for Reason markets |
+| History to price a fair question | `/events` and `/positions/open` per trader, rebuilt over 88 days | Odds we would have to guess |
+
+Remove Centaur and there is nothing to bet on and nothing to settle with.
+
+## Contents
+
+- [Judge path](#judge-path) · [Live status](#live-status) · [Demo](#-demo) · [Screenshots](#screenshots)
+- [Without Centaur, there is no Last Call](#without-centaur-there-is-no-last-call)
+- [Two kinds of market](#two-kinds-of-market)
+- [How a market works](#how-a-market-works)
+- [Architecture](#architecture)
+- [Where each rule is enforced](#where-each-rule-is-enforced)
+- [Attack → answer](#attack--answer)
+- [What is different here](#what-is-different-here)
+- [Run it yourself](#run-it-yourself)
+- [Run your own verifier](#run-your-own-verifier)
+- [Reference](#reference): configuration, full command reference, deploy, troubleshooting
+- [Limitations](#limitations) · [Security](#security)
+- [Project layout](#project-layout) · [Tests](#tests) · [Docs](#docs) · [License](#license)
+
+## Two kinds of market
+
+| Market | The question | Settles from | Runs for |
+|---|---|---|---|
+| **Backers** | "Will at least 1 of the 19 holders close their position within 7 days?" | Which of the holders at open still hold a position on the call's side at close, read from Centaur | About a week (1 to 4 weeks) |
+| **Reason** | "Will this reason be proven wrong within N days?" | How Centaur ended the thesis (proven wrong, played out, expired), read by polling | 7 to 30 days |
+
+Backers markets are the main product. Only someone with Centaur's backer holdings can settle them. The question is always "at least K of the N holders within W". K and W come from a replay of the last 88 days: the server only uses a pair whose past rate sat between 30% and 70%, and takes the shortest such window. Today that is K = 1 within 7 days, which came true in 46.4% of 317 past windows. That rate counts only traders who still back the call today, so it can be biased.
+
+Reason markets are the second product. They are built (opener, estimate, watcher, proposer), but none open, because the history gives no fair window. The full replay is in [docs/RISKS.md](docs/RISKS.md#reason-markets-measured).
+
+## How a market works
+
+1. **Open.** The opener picks a live thesis with at most 50 backers, at least 6 of whom hold its side. It records that count (Backers) or the `wrongIf` line and time frame (Reason) and opens a pool. Only the opener key can open a market.
+2. **Estimate.** A pricing agent reads Centaur's signals and posts an estimate with up to three plain sentences on why. Every number in those sentences must be one of its inputs. The agent can only post estimates; it can never stake or move funds.
+3. **Stake.** Pools are parimutuel: stakes on each side go into one pot, and the winning side splits it in proportion to what each person staked. There is no market maker and no liquidity to provide, which suits markets with few stakers.
+4. **Close.** Staking closes before the result can be known: at the end of the window for Backers, at the end of the time frame for Reason.
+5. **Propose.** The server reads Centaur fresh, stores the full answer, and proposes the outcome on chain with the answer's hash and a link to it. If Centaur cannot be reached it retries for an hour, then proposes Invalid and everyone is refunded. It never proposes from a cached answer.
+6. **Challenge window.** For 2 hours anyone can challenge with a 10-token bond. A challenge first checks that the stored answer hashes to `answerHash`. If it is missing or does not match, the challenge is upheld. Otherwise the server reads Centaur again. If the fresh read disagrees, the market refunds everyone and the challenger gets the bond back plus a reward of up to one bond from the fee pool. If it agrees, the bond goes to the fee pool.
+7. **Pay.** After the window closes with no successful challenge, the contract pays the winning side. If nobody staked on the winning side, everyone is refunded.
+
+If no result is proposed within 7 days of close, or a challenge goes unanswered for 7 days, anyone can call `expire` and every stake is refunded. The pause switch freezes staking and refunds open markets. Full rules: [docs/SETTLEMENT.md](docs/SETTLEMENT.md).
+
+**Check the answer yourself.** On a proposed market, press "Check the answer". The browser downloads the stored Centaur answer, hashes it with keccak256 and compares it with the hash on chain. They match, or the page says they do not.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph people["People"]
+    direction LR
+    wallet["Staker's wallet<br/>stake, claim, refund, challenge"]
+    verifier["verifier/src/cli.ts<br/>re-checks every proposal with your own key"]
+  end
+  subgraph site["Browser · static files on Vercel"]
+    direction LR
+    landing["web/index.html<br/>landing at /"]
+    dash["dashboard/src/App.tsx<br/>markets, detail, how it settles, wallet"]
+  end
+  subgraph server["Server · Docker on a VPS · server/src"]
+    direction LR
+    api["api/app.ts<br/>HTTP API under /api"]
+    opener["jobs/opener.ts<br/>opens markets, posts the estimate"]
+    proposer["jobs/proposer.ts<br/>proposes, answers challenges"]
+    store["store.ts<br/>stored answers, opening facts"]
+  end
+  subgraph outside["Outside"]
+    direction LR
+    centaur[("Centaur API<br/>theses, backers, events")]
+    chain[("contracts/src/LastCall.sol<br/>Base Sepolia 84532")]
+  end
+  wallet --> dash
+  dash -->|"/api/*"| api
+  dash -->|"stake, claim, challenge"| chain
+  verifier -->|"answer bytes"| api
+  verifier -->|"fresh reads"| centaur
+  verifier -->|"challenge"| chain
+  opener -->|"theses, backers"| centaur
+  proposer -->|"fresh read at close"| centaur
+  opener -->|"openMarket, postEstimate"| chain
+  proposer -->|"propose with answerHash, resolveChallenge"| chain
+```
+
+The browser never talks to Centaur and never sees the key; it reads the server's `/api` and writes to the chain through the user's wallet. The server is the only holder of the Centaur key and the three role keys, and the verifier crosses every boundary with a key of its own.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Proposer (server)
+  participant C as Centaur API
+  participant L as LastCall.sol
+  participant A as Anyone (browser or verifier)
+  Note over L: closesAt passes, staking stops
+  P->>C: fresh read: which opening holders still hold
+  P->>P: store the full answer, keccak256 it
+  P->>L: propose(outcome, answerHash, answerUri)
+  A->>P: GET /api/markets/:id/answer
+  A->>A: keccak256(bytes) equals answerHash on chain?
+  alt the hash or the outcome looks wrong
+    A->>L: challenge() with a 10-token bond
+    P->>C: hash check, then a fresh read
+    P->>L: resolveChallenge(confirmed)
+    alt upheld
+      L-->>A: stakes refunded, bond back plus reward
+    else confirmed
+      L-->>L: bond to the fee pool, result stands
+    end
+  else 2 h pass with no challenge
+    A->>L: settle(), then claim()
+    L-->>A: parimutuel share, minus 2% on the losing side
+  end
+```
+
+| HTTP route | Returns |
+|---|---|
+| `GET /api/health` | `ok`, chain id, contract, Centaur status, last run of each job |
+| `GET /api/config` | Chain id, RPC, contract, token, challenge window |
+| `GET /api/markets?status=open\|proposed\|settled\|all` | Every market with its question, holders, estimate and pool |
+| `GET /api/markets/:id` | Thesis, `wrongIf`, holders list, citations (X links dropped), proposal |
+| `GET /api/markets/:id/answer` | The exact stored bytes whose keccak256 is `answerHash`; 409 if they do not match |
+| `GET /api/candidates` | Theses eligible for a Backers market now, with N, (K, W) and base rate |
+| `GET /api/replay` | The replay tables, method, survivorship note and the Reason result |
+
+Parts, data flow and the agent: [docs/DESIGN.md](docs/DESIGN.md). Every interface: [docs/BUILD.md](docs/BUILD.md).
+
+## Where each rule is enforced
+
+| Rule | Contract or module | The test that covers it |
+|---|---|---|
+| Staking stops at close | `LastCall.sol` `stake` | `test_RevertWhen_StakeAtClose`, `test_Stake_JustBeforeClose` |
+| 100 tokens per wallet per market, both sides counted | `LastCall.sol` `stake` | `test_RevertWhen_StakeOverWalletCapAcrossSides`, `test_WalletCap_ManySmallCalls` |
+| 5,000 tokens per market | `LastCall.sol` `stake` | `test_RevertWhen_StakeOverPoolCap` |
+| Only the opener opens, with sane parameters | `LastCall.sol` `openMarket` | `test_RevertWhen_OpenMarketNotOpener`, `test_RevertWhen_OpenBackersWithThresholdAboveHolders` |
+| The agent only posts estimates, never after close | `LastCall.sol` `postEstimate` | `test_RevertWhen_PostEstimateNotAgent`, `test_RevertWhen_PostEstimateAtClose` |
+| One proposal, only after close | `LastCall.sol` `propose` | `test_RevertWhen_ProposeBeforeClose`, `test_RevertWhen_ProposeTwice` |
+| Nothing pays inside the challenge window | `LastCall.sol` `settle`, `claim` | `test_RevertWhen_SettleDuringWindow`, `test_RevertWhen_ClaimDuringWindow` |
+| An upheld challenge refunds; the reward never touches stakes | `LastCall.sol` `resolveChallenge` | `test_ChallengeUpheld_RefundsAndPaysCappedReward`, `test_UpheldReward_NeverTouchesStakes` |
+| Payouts add up to the pot, with no dust left | `LastCall.sol` `claim` | `testFuzz_ConservationAcrossOutcomes`, `testFuzz_Rounding_NoDustLeftBehind` |
+| Stakes can never be locked | `LastCall.sol` `expire` | `test_Expire_OpenMarketWithNoProposalRefundsEveryone`, `test_Expire_UnansweredChallengeRefundsAndReturnsBond` |
+| Pause refunds open markets and leaves settled ones alone | `LastCall.sol` `pause` | `test_Pause_OpenMarketRefundsAndPoolsShrink`, `test_Pause_DoesNotTouchSettledMarkets` |
+| The served answer is the hashed answer | `server/src/core/answer.ts`, `server/src/api/app.ts` | `round-trips: the hash on chain matches the stored bytes`, `GET /api/markets/:id/answer serves the exact bytes whose hash is on chain` |
+| A missing or altered answer loses the challenge | `server/src/jobs/proposer.ts` | `upholds when the stored answer does not hash to the on-chain answerHash, even if the outcome agrees`, `upholds when the stored answer is missing, even if the outcome agrees` |
+| Never propose from a cached read | `server/src/jobs/proposer.ts`, `server/src/centaur/client.ts` | `retries while Centaur is unreachable, then proposes Invalid after 1 hour`, `serves last-good for cached reads but never for fresh reads` |
+| Questions come from the replay's 30% to 70% band | `server/src/core/kw.ts` | `prefers the shortest window with a usable rate in 30-70%`, `never uses a sample under 20 and returns null outside the band` |
+| The estimate's text uses only its inputs | `server/src/core/estimate.ts` | `numbers check rejects a number that is not an input` |
+| No X links reach a reader | `server/src/core/citations.ts`, `dashboard/src/lib/api.ts` | `drops X citations and strips X links from text`, `renders the thesis, holders and citations, and never an x.com link` |
+| The browser checks the hash itself | `dashboard/src/pages/market.tsx` `AnswerCheck` | `hashes the exact bytes and reports a match`, `reports a mismatch` |
+| The verifier applies the server's rules, not a drifted copy | `verifier/src/core.ts` | `shares the constants`, `same outcome and end: proven wrong before close` |
+
+## Attack → answer
+
+| The attack | What stops it | The test that answers it |
+|---|---|---|
+| The proposer posts the wrong outcome | 2 h challenge window, and the verifier re-derives it | `proposer says NO, the rebuild at closesAt says YES`, `test_ChallengeUpheld_RefundsAndPaysCappedReward` |
+| The proposer swaps the stored answer after proposing | The hash on chain no longer matches; the API answers 409 | `flags served bytes that differ from answerHash, even when the outcome is right`, `reports the server's 409 as a mismatch` |
+| The proposer goes silent | Late proposals revert; anyone can `expire` and refund | `test_RevertWhen_ProposeAfterTimeout`, `test_Expire_OpenMarketWithNoProposalRefundsEveryone` |
+| The proposer ignores a challenge | `expire` after 7 days returns the bond and every stake | `test_Expire_UnansweredChallengeRefundsAndReturnsBond` |
+| Stake after the result is known | Staking stops at close and after a proposal | `test_RevertWhen_StakeAtClose`, `test_RevertWhen_StakeAfterProposal` |
+| One whale floods a market | Wallet cap across both sides and many calls; pool cap | `test_RevertWhen_StakeOverWalletCapInOneCall`, `test_WalletCap_ManySmallCalls` |
+| Grief with a pointless challenge | The bond goes to the fee pool; one challenge per market | `test_ChallengeConfirmed_BondToFeePoolAndSettles`, `test_RevertWhen_ChallengeTwice` |
+| Challenge after the window | Refused at `challengeEndsAt` | `test_RevertWhen_ChallengeAtWindowEnd` |
+| Re-enter through the token on claim | `nonReentrant`, state written before each transfer | `test_RevertWhen_ClaimReentersThroughToken` |
+| Claim twice | One claim per wallet | `test_RevertWhen_ClaimTwice` |
+| The agent changes its estimate after close | Refused at `closesAt` (finding A-04) | `test_RevertWhen_PostEstimateAtClose` |
+| The agent invents numbers in its reasons | Every number must be an input | `numbers check rejects a number that is not an input` |
+| A short backer page makes N look small | A truncated page is refused | `refuses a truncated backer page` |
+| A lopsided question attracts free money | No market opens outside the 30% to 70% band | `opens nothing when no (K, W) pair is in the 30-70% band` |
+| A crafted market id in the URL | Plain decimal ids only (finding S-01) | `accepts plain decimal market ids only (S-01)` |
+| The Centaur key leaks through an error | Errors carry details, never the key | `puts 422 details in the error, never the key` |
+
+## What is different here
+
+Markets on social-media claims are not new. Others have built "tag a bot on a post and a bet opens under it", with AI agents reading the news to decide the outcome. Live products run markets on how much people talk about a project, settled by the data provider's own numbers, and people criticise them because nobody can see how the provider decides. Reputation markets on people exist too, and avoid settlement by never ending.
+
+- **The settlement source is the traders' own record.** Backers markets settle on real positions held or closed, not on what anyone said. Reason markets settle on the trader's own "wrong if" line, fixed before the first stake.
+- **No model decides the outcome.** A model only writes the estimate's explanation.
+- **Anyone can challenge a result before it pays.** Posting a hash of the evidence is common. Last Call adds a window where a wrong result can be reversed.
+- **Odds set from history.** Each Backers question is sized so it came true 30% to 70% of the time in the past 88 days. Results take about a week, not hours.
+
+What it is not: a trading app (it never buys or sells the asset), advice (the estimate shows what the agent read, the pool shows what stakers think), or a judge (Centaur's record decides, and anyone can check it).
