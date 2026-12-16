@@ -65,7 +65,7 @@ Keys can also come from a dotenv file with `--env-file FILE`; they are never pri
 | `--deployment FILE` | `chainId`, `lastCall`, `token`, optional `blockNumber` (first block to scan) |
 | `--api URL` | API origin. Without it the `answerUri` from the `Proposed` event is fetched |
 | `--challenge` | send approve + challenge for disagreements in the window (default: dry run) |
-| `--skip-hash-only` | do not spend a bond when only the hash is bad and the outcome agrees (see below) |
+| `--skip-hash-only` | do not spend a bond when only the hash is bad and the outcome agrees. No longer needed: the server's responder upholds hash mismatches, so the bond comes back. Kept for older responders |
 | `--all` | also recompute markets that are no longer Proposed (an audit; no action) |
 | `--from-block N` | first block to scan |
 | `--hourly-budget N` | Centaur requests per rolling hour, default 600 (a free key allows 1,000) |
@@ -103,7 +103,9 @@ Only markets in the Proposed state are read, unless `--all`.
    correctly), one gives the right outcome but commits to a hash of other bytes. The verifier flags
    both, dry run first, then challenges both with a funded anvil test wallet.
 3. The server's challenge responder re-reads: the wrong YES is **upheld** (the market refunds, the
-   challenger gets the bond back); the hash-only one is **confirmed** (the bond goes to the fee pool).
+   challenger gets the bond back); the hash-only one is **upheld** too, because the responder first
+   checks that its stored answer hashes to the on-chain `answerHash` and upholds any challenge where
+   it does not (or the file is missing), whatever the outcome.
 4. `watch` runs two passes; the second reads nothing new from Centaur.
 
 ## What it can catch and what it cannot
@@ -137,10 +139,6 @@ Cannot catch, or only warns about:
   could confirm its own wrong result; the challenge, the verifier's printed reasons and the
   on-chain answer hash are the public record of that. If the proposer stays silent, anyone can
   `expire` the market after 7 days and everyone is refunded.
-- **Hash-only challenges lose the bond today.** The server's responder re-checks the outcome only. If
-  the outcome is right but the answer commitment is bad, the challenge is confirmed and the bond is
-  forfeited (seen in the demo). The verifier still challenges by default, so the bad commitment is
-  on chain, but warns; pass `--skip-hash-only` to keep your bond.
 - **Rule drift.** The rules are a copy. If the server's rules change and the copy does not, the
   verifier raises false alarms (or misses real ones). Keep `verifier/src/core.ts` in step with
   `server/src/core`.

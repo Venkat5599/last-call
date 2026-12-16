@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { hashBytes, readAnswerBytes } from "../src/core/answer.js";
+import fs from "node:fs";
+import { answerPath, hashBytes, readAnswerBytes } from "../src/core/answer.js";
 import { runOpener } from "../src/jobs/opener.js";
 import { proposeMarket, respondToChallenge, runProposer, runResponder } from "../src/jobs/proposer.js";
 import { outcomeOf } from "../src/api/views.js";
@@ -141,6 +142,36 @@ describe("challenge responder", () => {
     await s2.index.sync();
     expect(await respondToChallenge(s2.ctx, s2.index.markets.get(0)!)).toBe(false);
     expect(s2.chain.markets[0].status).toBe(4);
+  });
+
+  it("upholds when the stored answer does not hash to the on-chain answerHash, even if the outcome agrees", async () => {
+    const s = setup();
+    await runOpener(s.ctx);
+    s.centaur.open = [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: i, direction: "long" as const, openAt: "2026-01-01T00:00:00Z", traderId: i, assetId: 818 }));
+    s.chain.time = s.chain.markets[0].closesAt;
+    await runProposer(s.ctx);
+    // Same outcome on a fresh read, but the committed bytes changed.
+    fs.appendFileSync(answerPath(s.dataDir, 0), " ");
+    s.chain.challenge(0);
+    await s.index.sync();
+    expect(await respondToChallenge(s.ctx, s.index.markets.get(0)!)).toBe(false);
+    expect(s.chain.markets[0].status).toBe(4);
+    expect(s.chain.calls.find((c) => c.fn === "resolveChallenge")!.args).toEqual([0, false]);
+    expect(s.logs.some((l) => l.includes("hashes to") && l.endsWith("upheld"))).toBe(true);
+  });
+
+  it("upholds when the stored answer is missing, even if the outcome agrees", async () => {
+    const s = setup();
+    await runOpener(s.ctx);
+    s.centaur.open = [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: i, direction: "long" as const, openAt: "2026-01-01T00:00:00Z", traderId: i, assetId: 818 }));
+    s.chain.time = s.chain.markets[0].closesAt;
+    await runProposer(s.ctx);
+    fs.rmSync(answerPath(s.dataDir, 0));
+    s.chain.challenge(0);
+    await s.index.sync();
+    expect(await respondToChallenge(s.ctx, s.index.markets.get(0)!)).toBe(false);
+    expect(s.chain.markets[0].status).toBe(4);
+    expect(s.logs.some((l) => l.includes("stored answer missing"))).toBe(true);
   });
 
   it("stops at the 7 day resolve timeout; an expired market shows invalid", async () => {

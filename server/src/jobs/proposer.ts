@@ -1,5 +1,5 @@
 import type { Hex } from "viem";
-import { readBlockOf, storeAnswer, type Answer } from "../core/answer.js";
+import { hashBytes, readAnswerBytes, readBlockOf, storeAnswer, type Answer } from "../core/answer.js";
 import { OUTCOME, RESOLVE_TIMEOUT_SEC } from "../chain/abi.js";
 import type { MarketOnChain } from "../chain/viem.js";
 import { buildAnswer, recomputeAtClose } from "./settle.js";
@@ -110,13 +110,37 @@ export async function runProposer(ctx: Ctx): Promise<number[]> {
 
 const busy = new Set<number>();
 
-/** Challenge responder: re-read Centaur, recompute, confirm when it matches the proposal. */
+/**
+ * Does the stored answer at data/answers/<id>.json hash to the on-chain answerHash?
+ * A proposal whose committed evidence is missing or does not match is invalid.
+ */
+export function answerMatchesChain(ctx: Ctx, m: MarketOnChain): { ok: boolean; note: string } {
+  const bytes = readAnswerBytes(ctx.dataDir, m.id);
+  if (!bytes) return { ok: false, note: "stored answer missing" };
+  const h = hashBytes(new Uint8Array(bytes));
+  if (h.toLowerCase() !== String(m.answerHash).toLowerCase())
+    return { ok: false, note: `stored answer hashes to ${h}, chain has ${m.answerHash}` };
+  return { ok: true, note: "stored answer matches answerHash" };
+}
+
+/**
+ * Challenge responder. The stored answer must hash to the on-chain answerHash, otherwise the
+ * challenge is upheld whatever the outcome. Then re-read Centaur, recompute, and confirm only
+ * when the fresh outcome matches the proposal.
+ */
 export async function respondToChallenge(ctx: Ctx, m: MarketOnChain, now = Date.now()): Promise<boolean | null> {
   if (m.status !== 2 || busy.has(m.id)) return null;
   busy.add(m.id);
   const key = failKey(ctx, "challenge", m.id);
   try {
     const proposed = codeName(m.proposed);
+    const evidence = answerMatchesChain(ctx, m);
+    if (!evidence.ok) {
+      await ctx.chain.resolveChallenge(m.id, false);
+      clearFailure(ctx, key);
+      ctx.log(`responder: market ${m.id} proposed ${proposed}, ${evidence.note}: upheld`);
+      return false;
+    }
     let fresh: "yes" | "no" | "invalid";
     let note: string;
     try {

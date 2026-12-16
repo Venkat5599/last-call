@@ -35,10 +35,11 @@ The question: "Will this reason be proven wrong within N days?", shown with the 
 
 1. The settlement service proposes the outcome with a hash of the full Centaur answer and a link to the stored copy.
 2. For 2 hours, anyone can challenge with a bond.
-3. A challenge triggers a fresh read from Centaur.
+3. A challenge first checks the committed evidence: the stored answer must hash to the `answerHash` on chain. If it is missing or does not match, the proposal is invalid and the challenge is upheld (refund, bond back plus reward), whatever the outcome.
+4. Otherwise the challenge triggers a fresh read from Centaur.
    - The fresh read disagrees: the market refunds everyone, and the challenger gets the bond back plus a reward from a fixed fee.
    - The fresh read agrees: the challenger loses the bond to the fee pool.
-4. No successful challenge: winners claim their parimutuel share.
+5. No successful challenge: winners claim their parimutuel share.
 
 Anyone can fetch the stored answer, hash it, and check it against the chain.
 

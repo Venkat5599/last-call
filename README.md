@@ -84,7 +84,7 @@ Remove Centaur and there is nothing to bet on and nothing to settle with.
 3. **Stake.** Pools are **parimutuel**: stakes on each side go into one pot, and the winning side splits it in proportion to what each person staked. There is no market maker and no liquidity to provide, which suits markets with few stakers.
 4. **Close.** Staking closes before the result can be known: at the end of the window for Backers markets, at the end of the time frame or when the thesis ends for Reason markets.
 5. **Propose.** The settlement service reads the result from Centaur and proposes it on-chain with a hash of the full answer and a link to it.
-6. **Challenge window.** For 2 hours, anyone can challenge by posting a small bond. A challenge triggers a fresh read from Centaur. If the fresh read disagrees with the proposal, the market refunds everyone and the challenger gets the bond back with a reward. If it agrees, the challenger loses the bond.
+6. **Challenge window.** For 2 hours, anyone can challenge by posting a small bond. A challenge first checks that the stored answer hashes to the `answerHash` on chain; if it is missing or does not match, the challenge is upheld. Otherwise it triggers a fresh read from Centaur. If the fresh read disagrees with the proposal, the market refunds everyone and the challenger gets the bond back with a reward. If it agrees, the challenger loses the bond.
 7. **Pay.** After the window closes without a successful challenge, the contract pays the winning side.
 
 Full rules: [docs/SETTLEMENT.md](docs/SETTLEMENT.md).

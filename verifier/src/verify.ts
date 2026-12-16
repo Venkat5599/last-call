@@ -31,8 +31,8 @@ export type Opts = {
   all?: boolean;
   /**
    * Do not spend a bond when the only problem is the answer hash (the outcome agrees).
-   * The proposer's responder re-checks the outcome only, so such a challenge is confirmed and
-   * the bond is lost; it still puts the bad commitment on chain.
+   * No longer needed: the server's responder upholds a challenge when the stored answer does not
+   * hash to the on-chain answerHash, so the bond comes back. Kept for older responders.
    */
   skipHashOnly?: boolean;
   /** Wall clock (ms) for the Centaur 90 day look-back; injectable for tests. */
@@ -177,7 +177,7 @@ export async function checkMarket(deps: Deps, m: ProposedMarket, chainNow: numbe
   }
   const hashOnly = row.independent === row.proposed;
   if (hashOnly)
-    row.warnings.push("outcome agrees; only the answer commitment is bad. The proposer's responder re-checks the outcome only, so a challenge is likely confirmed and the bond lost");
+    row.warnings.push("outcome agrees; only the answer commitment is bad. The server's responder upholds a challenge on a hash mismatch, so the bond comes back");
 
   // 3. Act, only inside the window, only when asked, only with a funded wallet.
   if (!live) row.action = `none (${row.status})`;
