@@ -64,6 +64,28 @@ make deploy-base-sepolia
 
 The challenge window defaults to 2 hours there. Set `CHALLENGE_WINDOW` (seconds) to change it. The result goes to `deployments/84532.json`.
 
+### Current Base Sepolia deployment
+
+Deployed from block 72412487 with a 7,200 second challenge window (`RESOLVE_TIMEOUT` 604,800 s).
+
+| Contract | Address | Deploy tx |
+|---|---|---|
+| LastCall | [`0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC`](https://sepolia.basescan.org/address/0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC) | [`0x7d74bef5…3428b`](https://sepolia.basescan.org/tx/0x7d74bef513fa2da1f58766705c2886a8d071064405c74ef96e2460b6cb43428b) |
+| TestToken | [`0x285EE57A2aB854F19085C1d246240a9F3C81FDbd`](https://sepolia.basescan.org/address/0x285EE57A2aB854F19085C1d246240a9F3C81FDbd) | [`0x77d2fa45…d5e98`](https://sepolia.basescan.org/tx/0x77d2fa4518fcaed6cca9bcd89f77631e3f666df95568a26a7dd1c338963d5e98) |
+
+Source verified on Sourcify (`exact_match`) for both contracts:
+
+```sh
+ARGS=$(cast abi-encode "constructor(address,address,address,address,address,uint64)" \
+  0x285EE57A2aB854F19085C1d246240a9F3C81FDbd 0xd01F7bB96Ae152E4c5eeDc244Bb10e94fb7A2171 \
+  0xfF4C2c4dFB1c8F00b8b7Da0A5404f34Cc5246AF5 0x5314A42d92f0702f3e2Ca20fB805855c976DA59d \
+  0xe441501f1789556412a4a4EfD2C7F9Bd5fb25C02 7200)
+forge verify-contract --chain 84532 --verifier sourcify 0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC src/LastCall.sol:LastCall --constructor-args $ARGS
+forge verify-contract --chain 84532 --verifier sourcify 0x285EE57A2aB854F19085C1d246240a9F3C81FDbd src/TestToken.sol:TestToken
+```
+
+Browse the verified source at `https://repo.sourcify.dev/84532/<address>`.
+
 ## Deploy script on its own
 
 `script/Deploy.s.sol` reads `OPENER`, `AGENT`, `PROPOSER`, `OWNER` and `CHALLENGE_WINDOW` from the environment. Pass the deployer key with `--private-key`. It writes `deployments/<chainId>.json` only on a real broadcast:
