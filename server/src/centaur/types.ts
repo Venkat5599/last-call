@@ -15,6 +15,9 @@ export type Thesis = {
   status: string;
   importance?: number;
   backerCount: number;
+  /** When the thesis was first voiced (ISO). */
+  firstVoicedAt?: string;
+  /** Null while the thesis runs; when it ended, `{ at, reason, ... }` (reason e.g. "invalidated", "expired"). */
   end: unknown | null;
   debate: { id?: number; crux: string | null; counterpartIds: number[] } | null;
 };

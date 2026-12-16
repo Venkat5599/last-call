@@ -119,8 +119,22 @@ export class CentaurClient implements CentaurPort {
     const key = cacheKey(p, params);
     if (this.o.diskCacheDir) {
       const file = path.join(this.o.diskCacheDir, createHash("sha256").update(key).digest("hex").slice(0, 32) + ".json");
-      if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, "utf8")).data;
-      const data = await this.raw(p, params);
+      if (fs.existsSync(file)) {
+        const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+        // A kept 404 (replay only): the thesis was deleted; do not spend a request on it again.
+        if (kept.status === 404) throw new CentaurError(`Centaur 404 on ${p} (cached)`, 404, kept.code ?? null);
+        return kept.data;
+      }
+      let data: any;
+      try {
+        data = await this.raw(p, params);
+      } catch (e) {
+        if (e instanceof CentaurError && e.status === 404) {
+          fs.mkdirSync(this.o.diskCacheDir, { recursive: true });
+          fs.writeFileSync(file, JSON.stringify({ key, savedAt: new Date().toISOString(), status: 404, code: e.code }));
+        }
+        throw e;
+      }
       fs.mkdirSync(this.o.diskCacheDir, { recursive: true });
       fs.writeFileSync(file, JSON.stringify({ key, savedAt: new Date().toISOString(), data }));
       return data;

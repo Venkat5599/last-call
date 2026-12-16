@@ -129,6 +129,13 @@ async function main() {
   const out = await runReplay(client, { log: (s) => console.log(s) });
   const file: ReplayFile = { ...out, requests: client.requestCount };
   const dest = path.join(cfg.dataDir, "replay.json");
+  // Keep the Reason section (written by `npm run replay:reason`).
+  try {
+    const prev = JSON.parse(fs.readFileSync(dest, "utf8")) as ReplayFile;
+    if (prev.reason) file.reason = prev.reason;
+  } catch {
+    /* first run */
+  }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(file, null, 2) + "\n");
   console.log(`requests sent: ${client.requestCount}`);

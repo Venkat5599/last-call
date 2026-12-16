@@ -1,5 +1,6 @@
 import { backersOutcome } from "./outcome.js";
 import { holdsAt, MIN_HOLDERS, type Interval } from "./holders.js";
+import type { ReasonReplay } from "./reason.js";
 
 /** Windows the replay measures, in hours: 1, 3, 7, 14 and 30 days. */
 export const WINDOWS_HOURS = [24, 72, 168, 336, 720] as const;
@@ -57,6 +58,8 @@ export type ReplayFile = {
   shareBased: { question: string; used: false; note: string; rows: ShareRow[] };
   survivorship: string;
   notes: string[];
+  /** Reason markets: how often a running thesis was proven wrong within 7/14/30 days. */
+  reason?: ReasonReplay;
 };
 
 /** K for a share of N: at least 1, rounded up. */

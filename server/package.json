@@ -9,7 +9,8 @@
     "test": "vitest run",
     "replay": "tsx src/replay.ts",
     "test:contract": "vitest run --config vitest.contract.config.ts",
-    "typecheck": "tsc -p tsconfig.check.json"
+    "typecheck": "tsc -p tsconfig.check.json",
+    "replay:reason": "tsx src/replayReason.ts"
   },
   "license": "ISC",
   "type": "module",
