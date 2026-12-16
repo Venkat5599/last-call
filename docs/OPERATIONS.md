@@ -27,7 +27,9 @@ All jobs live in the server process (`server/src/main.ts`). Each run is skipped 
 
 The first run of each job starts 2 seconds after the server starts. `JOBS=off` serves the API without running the opener, proposer or responder. Job timestamps are in `GET /api/health` (`lastOpenRun`, `lastProposeRun`) and in `server/data/state/jobs.json`.
 
-Current fact: the replay finds no (K, W) pair with a base rate between 30% and 70% (see [RISKS.md](RISKS.md)), so the opener logs `opener: no eligible thesis (see replay notes)` and opens nothing. This is the rule working as written, not a fault.
+Current fact: the replay's fixed-K table has 5 rows with a base rate between 30% and 70% (see [RISKS.md](RISKS.md)). The opener takes the shortest, at least 1 holder within 7 days, so each market it opens closes 7 days later. Log line: `opener: market <id> on thesis <t>: K=1 of N=<n> within 168h, base rate <pct>% (n=<sample>)`. If a later replay has no row in the band, it logs `opener: no eligible thesis (see replay notes)` and opens nothing.
+
+Past the 7 day resolve timeout the proposer and the challenge responder stop calling the contract for that market and log once that anyone can call `expire(id)`. An expired market shows outcome `invalid` in the API.
 
 ## When Centaur is down
 

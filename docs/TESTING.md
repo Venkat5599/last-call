@@ -36,15 +36,15 @@ Runs on its own ports (anvil 8645, API 8887) and data dir (`.e2e/`), so it can r
 1. Start a fresh anvil.
 2. Deploy with `contracts/script/deploy.sh local` (120 s challenge window). The tracked `contracts/deployments/31337.json` is restored afterwards.
 3. Start the server against that deployment with a 3 second proposer interval; wait for `GET /api/health` to report `ok` and the same contract.
-4. Pick a real live thesis from Centaur with 6 to 50 backers and at least 6 holders.
-5. Open a Backers market on it with K = ceil(N/4) and a 1 hour close. The server's opener opens nothing while the replay has no (K, W) in 30-70%, so the script sends `openMarket` as the opener address (anvil impersonation, no key used) and writes the opening holders where the server's opener would.
+4. The server's own opener runs once, 2 seconds after start, with `MAX_OPEN_PER_RUN=1`: it reads live theses, picks one with 6 to 50 backers and at least 6 holders, chooses (K, W) from the replay's fixed-K table, opens the market and records the opening holders. The step reports the thesis, K, N, W and base rate.
+5. The estimate agent posts its estimate on that market. Without a server, a clearly labelled contract-only fallback opens a market on thesis 0 so staking and payout still run.
 6. Two anvil accounts take the faucet, approve and stake on both sides.
-7. Warp past `closesAt` with `evm_increaseTime` and `evm_mine`; a late stake must revert.
+7. Warp past `closesAt` with `evm_increaseTime` and `evm_mine` (about 7 days of chain time, local chain only); a late stake must revert.
 8. The server's proposer must propose from a fresh Centaur read. Without a server, a clearly labelled contract-only fallback proposes `No` so the payout math still runs.
 9. The `Proposed` event carries the on-chain `answerHash`, and `keccak256` of the bytes served at `GET /api/markets/:id/answer` equals it.
 10. Warp past the challenge window, both wallets claim (or refund for `Invalid`), and each balance change must equal the parimutuel formula: stake back plus `stake * (losingPool - 2% fee) / winningPool`, the last claimer taking the rounding remainder. A second claim must revert, and the contract must hold exactly the fee pool afterwards.
 
-Last run (16 Dec 2026, local): 14 passed, 0 failed, 0 skipped. The market was proposed `No` with 0 of 18 opening holders closed.
+Last run (16 Dec 2026, local): 14 passed, 0 failed, 0 skipped. The server's opener opened thesis 7237 with K = 1 of N = 19 within 7 days (base rate 46.4%, n = 317); after the time warp it proposed `No` with 0 of 19 opening holders closed.
 
 ## Policy (`scripts/check-links.sh`)
 
