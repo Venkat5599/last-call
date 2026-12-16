@@ -3,7 +3,7 @@ import { ArrowLeft, Check, X } from "lucide-react"
 import { keccak256 } from "viem"
 
 import { Panel, PanelHead, Pill } from "@/components/page"
-import { ApiNotice, Countdown, HoldersFigure, PoolBar, SkeletonRows, StatusPill, TxList, outcomeWords, sideWords } from "@/components/market"
+import { ApiNotice, Countdown, Empty, HoldersFigure, PoolBar, SkeletonRows, StatusPill, TxList, outcomeWords, sideWords } from "@/components/market"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, ApiError, domainOf, isBlockedLink } from "@/lib/api"
@@ -21,8 +21,10 @@ export function MarketPage() {
   const { query } = useRoute()
   const raw = query.get("id")
   const id = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null
-  const detail = useLoad((s) => (id === null ? Promise.reject(new Error("No market id in the address.")) : api.market(id, s)), `market-${id}`, 15_000)
+  const detail = useLoad((s) => (id === null ? Promise.reject(new Error("No market id in the address.")) : api.market(id, s)), `market-${id}`, id === null ? 0 : 15_000)
   const chain = useMarketChain(id)
+  // A bad id or a 404 is final: retrying cannot help, so there is no "Try again".
+  const missing = id === null ? "No market id in the address." : detail.error instanceof ApiError && detail.error.status === 404 && !detail.data ? "No market with that id." : null
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -30,8 +32,15 @@ export function MarketPage() {
         <ArrowLeft className="size-4" aria-hidden="true" />
         All markets
       </a>
-      {detail.error && !detail.data && <ApiNotice error={detail.error} onRetry={detail.reload} />}
-      {detail.loading && !detail.data && !detail.error && <SkeletonRows rows={3} h="h-40" />}
+      {missing && (
+        <Empty title={missing}>
+          <a href={href("markets")} className="text-primary underline-offset-4 hover:underline">
+            See all markets
+          </a>
+        </Empty>
+      )}
+      {!missing && detail.error && !detail.data && <ApiNotice error={detail.error} onRetry={detail.reload} />}
+      {!missing && detail.loading && !detail.data && !detail.error && <SkeletonRows rows={3} h="h-40" />}
       {detail.data && <Detail m={detail.data} chain={chain} />}
     </div>
   )

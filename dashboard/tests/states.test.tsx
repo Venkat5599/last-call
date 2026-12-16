@@ -74,3 +74,30 @@ describe("payout panel with no wallet on a refunding market (D-05)", () => {
     expect(screen.getByRole("button", { name: "Refund" }).className).not.toMatch(/\bbg-primary\b/)
   })
 })
+
+describe("not-found market pages (D-06)", () => {
+  it("says plainly there is no market with that id, with no retry", async () => {
+    window.location.hash = "#/market?id=99"
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+    mockFetch({ "/api/markets/99": () => new Response(JSON.stringify({ error: { message: "Market not found." } }), { status: 404 }) })
+    render(<MarketPage />)
+    expect(await screen.findByText("No market with that id.")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Could not read this|Not found\. Market not found/)
+    expect(screen.getByRole("link", { name: "See all markets" })).toHaveAttribute("href", "#/markets")
+  })
+  it("treats a bad id as final too", async () => {
+    window.location.hash = "#/market?id=abc"
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+    render(<MarketPage />)
+    expect(await screen.findByText("No market id in the address.")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+  })
+  it("still offers Try again for errors that can pass", async () => {
+    window.location.hash = "#/market?id=7"
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+    mockFetch({ "/api/markets/7": () => new Response("{}", { status: 500 }) })
+    render(<MarketPage />)
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument()
+  })
+})

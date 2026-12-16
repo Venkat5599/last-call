@@ -39,7 +39,8 @@ async function request(path: string, signal?: AbortSignal): Promise<Response> {
       /* no JSON body */
     }
     const what = res.status === 404 ? "Not found." : `The server answered ${res.status}.`
-    throw new ApiError("http", detail ? `${what} ${detail}` : what, res.status)
+    // A 404 with the server's own words says it once ("Market not found."), not "Not found. Market not found."
+    throw new ApiError("http", detail ? (res.status === 404 ? String(detail) : `${what} ${detail}`) : what, res.status)
   }
   return res
 }
