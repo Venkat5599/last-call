@@ -1,6 +1,6 @@
 # End-to-end video
 
-`last-call-e2e.mp4` (0:43.5, 1440x900, H.264 High, 30 fps, AAC 48 kHz, -16.5 LUFS) is a narrated replay of one real `make e2e` run. It is not in the repo.
+`last-call-e2e.mp4` (0:41.7, 1440x900, H.264 High, 30 fps, AAC 48 kHz, -16 LUFS) is a narrated replay of one real `make e2e` run. It is not in the repo. The same replay is also a scene of the main demo video ([`DEMO-VIDEO.md`](DEMO-VIDEO.md)), after "How it settles": there a bridge line opens it instead of the first line below ("Live markets close next week, so here is the full cycle on a local test chain, with the clock moved forward seven days."), and lines 2 to 7 follow at the same steps.
 
 ## What it shows
 
@@ -25,9 +25,9 @@ e2e: 15 passed, 0 failed, 0 skipped
 ## How it was made
 
 - **Capture.** `make e2e` ran under a pty. Every output line was saved with its wall-clock time, and ANSI codes were stripped. The capture has no private keys: `e2e.sh` impersonates role addresses on anvil and never reads or prints a key. The capture was checked for 64-hex strings and has none. The run took 12.2 s.
-- **Replay.** One HTML page in a dark terminal style draws the captured lines at their real relative times. Any idle gap over 1.5 s is cut to 0.6 s and labelled with what it waited for and how long it really took (for example `waiting for the server opener… (2.2 s in the real run)`). While a narration line speaks, the next lines are held back. The terminal is never sped up. The summary line stays on screen for 6.7 s.
-- **Recording.** Headless Chromium at 1440x900. A screenshot loop (`Page.captureScreenshot`) recorded 15 fps of the page's own clock, and ffmpeg assembled the video at 30 fps CFR.
-- **Voice.** Edge TTS, the same voice as `DEMO-VIDEO.md`. Each line went through `loudnorm` (I=-16, TP=-1.5) and starts as its step appears.
+- **Replay.** One HTML page in a dark terminal style draws the captured lines at their real relative times. Any idle gap over 1.5 s is cut to 0.6 s and labelled with what it waited for and how long it really took (for example `waiting for the server opener… (2.2 s in the real run)`). While a narration line speaks, the next lines are held back. The terminal is never sped up. The summary line stays on screen for 5.8 s.
+- **Recording.** Headless Chromium at 1440x900. The page is drawn frame by frame on its own clock (`render(t)` at 15 fps, one screenshot per frame), and ffmpeg assembled the video at 30 fps CFR. The schedule is timed from the narration clips' measured lengths, so changing the voice re-times the holds, never the terminal.
+- **Voice.** Kyutai TTS 1.6B run locally, voice `developer-1`, the same voice as `DEMO-VIDEO.md`. Each line went through `loudnorm` (I=-16, TP=-1.5), was transcribed back with Whisper and compared with its text, and starts as its step appears.
 
 ## Reproduce
 
