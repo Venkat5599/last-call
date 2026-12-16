@@ -19,7 +19,7 @@ Five suites. The first four need no secrets except the live Centaur checks; CI r
 
 ## Server unit (`server/test/*.test.ts`)
 
-Runs against fakes of Centaur and the chain (`server/test/fakes.ts`, `server/test/helpers.ts`), no network. Covers holder counting and eligibility, the Backers and Reason outcome functions, the (K, W) choice from the replay, the estimate rules and the reasons hash, answer storage and its keccak256, the Centaur client (cache, last good reads, budget), the jobs (opener, proposer, Centaur down then `Invalid` after 1 hour, challenge responder) and the HTTP API shapes in BUILD.md, including dropping links to X from citations. `server/vitest.config.ts` excludes `test/live/`.
+Runs against fakes of Centaur and the chain (`server/test/fakes.ts`, `server/test/helpers.ts`), no network. Covers holder counting and eligibility, the Backers and Reason outcome functions, the (K, W) choice from the replay, the estimate rules and the reasons hash, answer storage and its keccak256, the Centaur client (cache, last good reads, budget), the jobs (opener, proposer, Centaur down then `Invalid` after 1 hour, challenge responder) and the HTTP API shapes in BUILD.md, including dropping links to X from citations, plain-decimal market ids only (`0x0`, `0e0`, `+0`, ` 0` give 404 on both market routes), and the chain context in each answer (`chainId`, `lastCall`, `readBlock` number and timestamp beside `readAt`). `server/vitest.config.ts` excludes `test/live/`.
 
 ## Server live (`server/test/live/`)
 
@@ -41,10 +41,24 @@ Runs on its own ports (anvil 8645, API 8887) and data dir (`.e2e/`), so it can r
 6. Two anvil accounts take the faucet, approve and stake on both sides.
 7. Warp past `closesAt` with `evm_increaseTime` and `evm_mine` (about 7 days of chain time, local chain only); a late stake must revert.
 8. The server's proposer must propose from a fresh Centaur read. Without a server, a clearly labelled contract-only fallback proposes `No` so the payout math still runs.
-9. The `Proposed` event carries the on-chain `answerHash`, and `keccak256` of the bytes served at `GET /api/markets/:id/answer` equals it.
+9. The `Proposed` event carries the on-chain `answerHash`, and `keccak256` of the bytes served at `GET /api/markets/:id/answer` equals it. The answer must also name chain 31337, the deployed contract and the chain head at read time (`readBlock.number` and `readBlock.timestamp`).
 10. Warp past the challenge window, both wallets claim (or refund for `Invalid`), and each balance change must equal the parimutuel formula: stake back plus `stake * (losingPool - 2% fee) / winningPool`, the last claimer taking the rounding remainder. A second claim must revert, and the contract must hold exactly the fee pool afterwards.
 
-Last run (16 Dec 2026, local): 14 passed, 0 failed, 0 skipped. The server's opener opened thesis 7237 with K = 1 of N = 19 within 7 days (base rate 46.4%, n = 317); after the time warp it proposed `No` with 0 of 19 opening holders closed.
+Last run (16 Dec 2026, local, after the QA fixes): 14 passed, 0 failed, 0 skipped. The server's opener opened thesis 7237 with K = 1 of N = 19 within 7 days (base rate 46.4%, n = 317); after the time warp of 167 h it proposed `No` with 0 of 19 opening holders closed. The served answer hashed to the chain and recorded `readBlock` 17 at chain time 2026-12-23T06:31:03Z, a week ahead of its wall-clock `readAt`, which is the time-warp case S-02 in [QA.md](QA.md) is about.
+
+## Results after the QA fixes (16 Dec 2026)
+
+| Check | Result |
+|---|---|
+| `make test-server` | 8 files, 60 tests passed; `npm run typecheck` clean |
+| `make test-server-live` | 7 of 7 live Centaur checks passed |
+| `make e2e` | 14 passed, 0 failed, 0 skipped |
+| `make check-links` | ok: no links to X, no personal names |
+| `make preview` smoke (port 8090, API on 8797) | `/` 200, `/app/` 200, `/app` 301, `/api/health` 200 JSON through the proxy, `/og.png` 200; the built bundle has no `localhost:8787` |
+| `scripts/serve.mjs` with and without `PUBLIC_SITE_URL` | unset: `/` byte-identical to `web/index.html`; set to `https://lastcall.example/`: `og:image` is `https://lastcall.example/og.png`, `og:url` is added, nothing else differs |
+| `scripts/lib.sh` helpers for `dev.sh` | `free_port` skips taken and reserved ports; `vite_lock_held` is true only for a live `dev` lock (not for a dead pid or a `build` lock) |
+
+The new S-01 test fails on the code before the fix (`/api/markets/0x0` answered 200) and passes after it.
 
 ## Policy (`scripts/check-links.sh`)
 

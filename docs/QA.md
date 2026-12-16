@@ -198,3 +198,17 @@ Landing:
 
 - `web/` renders at 1440 and 390 (sections reveal on scroll). No broken images, no console errors. In-page anchors (`#workflow`, `#oversight`, `#performance`, `#value`, `#main`) all exist, and every static asset returns 200.
 - On the single origin (8093): "Open the app" leads to a working app fed through `/api`, "Back to site" returns to `/`, and the answer check matches.
+
+## Status
+
+Updated 16 Dec 2026 after the fixes. Re-run: server unit 60/60, live Centaur 7/7, `make e2e` 14/0/0, `make check-links` ok, `make preview` smoke (`/`, `/app/`, `/api/health`) 200. Details in [TESTING.md](TESTING.md).
+
+| ID | Status | Commit |
+|---|---|---|
+| D-01 to D-08 | Being fixed by the dashboard owner | |
+| S-01 | Fixed: both market routes accept `/^\d+$/` only; `0x0`, `0e0`, `+0`, `" 0"` give 404 (new test fails before, passes after) | `0e9bcb9` |
+| S-02 | Fixed: each answer stores `chainId`, `lastCall`, wall-clock `readAt` and `readBlock: { number, timestamp, time }` (chain head at read time); the hash still covers the stored bytes; BUILD.md, unit tests and the e2e answer step updated. The dashboard check hashes raw bytes, so it is unaffected | `43f0ff8` |
+| S-03 | No server change: correct per BUILD.md; handled by D-01 | |
+| W-01 | Fixed: `PUBLIC_SITE_URL` makes `scripts/serve.mjs` rewrite `og:image` to an absolute URL and add `og:url`; unset, `web/` is served byte for byte (`/og.png`). `web/` files unchanged | `fbd76cb` |
+| W-02 | Documented: README says to open the landing through a server, not from disk | `06afa6c` |
+| R-01 | Fixed: `scripts/dev.sh` moves to the next free port, and passes `--bypass-lock` when a live Vite dev server for `dashboard/` holds the lock (`DASH_BYPASS_LOCK=0/1` to override); also sets `VITE_SITE_URL` for D-07 | `06afa6c` |

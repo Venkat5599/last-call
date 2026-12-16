@@ -11,13 +11,14 @@ Checked on 16 Dec 2026. "Verified" means a command in this README was run and pa
 | Part | Built | Verified | Pending |
 |---|---|---|---|
 | Contracts (`contracts/`) | `LastCall.sol`, `TestToken.sol`, deploy script | `forge test` passes; deployed and exercised on local anvil by `make e2e` | Base Sepolia deploy: the deployer has no Base Sepolia ETH yet (`make deploy-sepolia-check` prints the address and amount) |
-| Server (`server/`) | Centaur client, HTTP API, opener, estimate agent, proposer, challenge responder, replay | 59 unit tests pass; the 7 live Centaur checks pass with a key; on a local chain the server's own opener opened 3 markets on live theses, and `make e2e` saw the proposer propose from a fresh read and the served answer hash match the chain | Reason markets: the proposer can settle them, but the opener only opens Backers markets. No webhooks |
+| Server (`server/`) | Centaur client, HTTP API, opener, estimate agent, proposer, challenge responder, replay | 60 unit tests pass; the 7 live Centaur checks pass with a key; on a local chain the server's own opener opened 3 markets on live theses, and `make e2e` saw the proposer propose from a fresh read and the served answer hash match the chain. Each answer records its chain id, contract, wall-clock `readAt` and the chain head at read time (`readBlock`) | Reason markets: the proposer can settle them, but the opener only opens Backers markets. No webhooks |
 | Replay (`server/data/replay.json`) | 88 days, 54 live theses, fixed K = 1, 2, 3 over 1 to 30 days | Published at `GET /api/replay`. 5 of 15 (K, W) pairs have a usable base rate between 30% and 70%; the opener uses the shortest: at least 1 holder closes within 7 days, 46.4% of 317 past windows | Holders are counted among today's backers only, which can bias the rates. See [docs/RISKS.md](docs/RISKS.md) |
-| Dashboard (`dashboard/`) | Markets, market detail, results, how it settles, wallet | Typecheck, tests and production build pass | Not checked against a public chain yet |
+| Dashboard (`dashboard/`) | Markets, market detail, results, how it settles, wallet | Typecheck, tests and production build pass | Not checked against a public chain yet. QA bugs D-01 to D-08 are being fixed by the dashboard owner |
 | Landing (`web/`) | Static page | Served by `make dev` and `make preview` | |
 | End to end | `scripts/e2e.sh` | 14 passed, 0 failed, 0 skipped: the server's own opener opened a market on a live thesis, and the chain clock was moved forward 7 days on the local chain so it could settle | |
+| Integration QA | [docs/QA.md](docs/QA.md): every API route, server job, contract path, dashboard page and the landing on one local chain | Done. Server, web and root bugs (S-01, S-02, W-01, R-01) fixed and re-tested; contracts had none | Dashboard bugs D-01 to D-08, see the Status section of QA.md |
 | CI | `.github/workflows/ci.yml` | Each job's commands pass locally | Not yet run on GitHub |
-| Hosting | `scripts/serve.mjs` serves everything on one origin | `make preview` checked locally | No public host yet |
+| Hosting | `scripts/serve.mjs` serves everything on one origin; `PUBLIC_SITE_URL` makes `og:image` absolute | `make preview` checked locally (`/`, `/app/`, `/api/health` all 200) | No public host yet |
 
 ## Contents
 - [The idea](#the-idea)
