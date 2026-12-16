@@ -6,12 +6,18 @@ import { CentaurClient, type CentaurPort } from "./centaur/client.js";
 import type { ThesisDetail } from "./centaur/types.js";
 import { countHolders, holdsAt, MAX_BACKERS, MIN_HOLDERS, rebuildIntervals } from "./core/holders.js";
 import {
-  altRowsFromTally,
+  chooseKW,
+  inBandRows,
   MIN_SAMPLE,
+  QUESTION,
   rowsFromTally,
+  SHARE_RULES,
+  shareRowsFromTally,
+  SURVIVORSHIP_NOTE,
   tallyReplay,
   TARGET_HIGH,
   TARGET_LOW,
+  WINDOWS_HOURS,
   type ReplayFile,
   type ThesisHistory,
 } from "./core/kw.js";
@@ -76,33 +82,41 @@ export async function runReplay(
   if (!histories.length) throw new Error("replay found zero theses; refusing to publish an empty table");
 
   const rows = rowsFromTally(tallyReplay(histories, windowStart, now));
-  // Exploratory: fixed K (1 or 2 holders) and longer windows. Published, never used by the opener.
-  const altWindows = [24, 72, 168, 336, 720];
-  const altRules = [1, 2, 3].map((k) => ({ label: String(k), k: () => k }));
-  const alternatives = {
-    question: "Will at least K (fixed 1, 2 or 3) of the holders close within W hours? Not used by the opener.",
-    rows: altRowsFromTally(tallyReplay(histories, windowStart, now, altWindows, altRules), altWindows, altRules),
-  };
-  const inBand = rows.filter((r) => r.usable && r.yesPct! >= TARGET_LOW && r.yesPct! <= TARGET_HIGH);
+  const shareRows = shareRowsFromTally(tallyReplay(histories, windowStart, now, WINDOWS_HOURS, SHARE_RULES));
+  const inBand = inBandRows(rows);
+  const pick = chooseKW(rows, MIN_HOLDERS);
+  const shareInBand = shareRows.filter((r) => r.usable && r.yesPct! >= TARGET_LOW && r.yesPct! <= TARGET_HIGH);
   const notes = [
     `Rows with a sample under ${MIN_SAMPLE} are marked usable: false and are never used.`,
     inBand.length
-      ? `${inBand.length} of ${rows.length} (K, W) pairs have a usable rate between ${TARGET_LOW}% and ${TARGET_HIGH}%.`
-      : `No (K, W) pair has a usable rate between ${TARGET_LOW}% and ${TARGET_HIGH}%, so the opener opens no Backers markets.`,
-    "Holders are counted among today's backers only, so traders who stopped backing before today are not in the history.",
+      ? `${inBand.length} of ${rows.length} fixed (K, W) pairs have a usable rate between ${TARGET_LOW}% and ${TARGET_HIGH}%.`
+      : `No fixed (K, W) pair has a usable rate between ${TARGET_LOW}% and ${TARGET_HIGH}%, so the opener opens no Backers markets.`,
+    pick
+      ? `The opener takes the shortest such window: K=${pick.k} within ${pick.windowHours} hours, yes ${pick.baseRate.pct}% over ${pick.baseRate.sample} windows.`
+      : "The opener has no row to use.",
+    `Share-based K: ${shareInBand.length} of ${shareRows.length} pairs in the band. Published for the record, not used.`,
+    SURVIVORSHIP_NOTE,
   ];
   return {
     generatedAt: new Date(now).toISOString(),
     window: { start: startIso, end: new Date(now).toISOString(), days: Math.round((now - windowStart) / DAY) },
+    question: QUESTION,
     method: [
       "Live theses (status active and emerging) with 6 to 50 backers, each read with backerLimit=50 so the backer list is complete.",
       "For each thesis, each backer's positions on the thesis asset and side are rebuilt from /events (open, close) and /positions/open. A close with no open means the position was held from before the window; an open position means it was never closed.",
-      "For each window W in 24, 72 and 168 hours, start times step by W through the window. At each start, the holders are the backers holding the thesis side. Starts with fewer than 6 holders are skipped.",
-      "For K = ceil(share x N) with share 1/4, 1/3 and 1/2, a start counts as yes when at least K of those holders no longer hold the thesis side W hours later, using the same outcome function as the proposer.",
+      `For each window W in ${WINDOWS_HOURS.join(", ")} hours, start times step by W through the window (windows do not overlap within a thesis). At each start, the holders are the backers holding the thesis side. Starts with fewer than 6 holders are skipped.`,
+      "Main table: for fixed K = 1, 2 and 3, a start counts as yes when at least K of those holders no longer hold the thesis side W hours later, using the same outcome function as the proposer.",
+      "Secondary table (not used): K = ceil(share x N) with share 1/4, 1/3 and 1/2, counted the same way.",
     ],
     theses: { considered: wanted.length, used: histories.length, rebuildChecked: checked, rebuildMatched: matched, anomalies },
     rows,
-    alternatives,
+    shareBased: {
+      question: "Will at least a share (1/4, 1/3 or 1/2) of the N holders close within W? Not used.",
+      used: false,
+      note: "Measured for the record. Markets use fixed K, because share-based K gives no usable rate between 30% and 70% at the shorter windows.",
+      rows: shareRows,
+    },
+    survivorship: SURVIVORSHIP_NOTE,
     notes,
   };
 }
@@ -118,14 +132,12 @@ async function main() {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(file, null, 2) + "\n");
   console.log(`requests sent: ${client.requestCount}`);
-  console.log("W(h)  K share  yes/sample  rate");
-  for (const r of file.rows)
-    console.log(
-      `${String(r.windowHours).padEnd(5)} ${r.share.padEnd(8)} ${`${r.yes}/${r.sample}`.padEnd(11)} ${r.yesPct ?? "-"}%${r.usable ? "" : " (unusable)"}`,
-    );
-  console.log("alternatives (not used): W(h) K yes/sample rate");
-  for (const r of file.alternatives.rows)
-    console.log(`  ${r.windowHours} ${r.k} ${r.yes}/${r.sample} ${r.yesPct ?? "-"}%${r.usable ? "" : " (unusable)"}`);
+  const fmt = (r: { yes: number; sample: number; yesPct: number | null; usable: boolean }) =>
+    `${`${r.yes}/${r.sample}`.padEnd(10)} ${r.yesPct ?? "-"}%${r.usable ? "" : " (unusable)"}`;
+  console.log("main (fixed K): W(h)  K  yes/sample  rate");
+  for (const r of file.rows) console.log(`  ${String(r.windowHours).padEnd(5)} ${r.k}  ${fmt(r)}`);
+  console.log("share-based (not used): W(h)  share  yes/sample  rate");
+  for (const r of file.shareBased.rows) console.log(`  ${String(r.windowHours).padEnd(5)} ${r.share.padEnd(5)}  ${fmt(r)}`);
   for (const n of file.notes) console.log(n);
   console.log(`wrote ${dest}`);
 }

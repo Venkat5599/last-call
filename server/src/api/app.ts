@@ -126,7 +126,6 @@ export function createApp(deps: AppDeps) {
         holders: x.holders.length,
         k: x.k,
         windowHours: x.windowHours,
-        share: x.share,
         baseRate: x.baseRate,
       }));
       candCache = { at: Date.now(), body };

@@ -15,7 +15,6 @@ export type Candidate = {
   holders: Holder[];
   k: number;
   windowHours: number;
-  share: string;
   baseRate: { pct: number; sample: number };
 };
 
@@ -53,7 +52,6 @@ function candidateOf(t: Thesis, backers: number, holders: Holder[], kw: KWChoice
     holders,
     k: kw.k,
     windowHours: kw.windowHours,
-    share: kw.share,
     baseRate: kw.baseRate,
   };
 }
@@ -103,11 +101,12 @@ export async function runOpener(ctx: Ctx): Promise<number[]> {
         openingHolders: c.holders,
         threshold: c.k,
         windowHours: c.windowHours,
-        share: c.share,
         baseRate: c.baseRate,
       };
       ctx.store.putMeta(meta);
-      ctx.log(`opener: market ${id} on thesis ${c.thesisId}: K=${c.k} of N=${c.holders.length} within ${c.windowHours}h`);
+      ctx.log(
+        `opener: market ${id} on thesis ${c.thesisId}: K=${c.k} of N=${c.holders.length} within ${c.windowHours}h, base rate ${c.baseRate.pct}% (n=${c.baseRate.sample})`,
+      );
       opened.push(id);
       try {
         await postAgentEstimate(ctx, meta);

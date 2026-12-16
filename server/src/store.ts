@@ -15,7 +15,8 @@ export type MarketMeta = {
   openingHolders: Holder[];
   threshold: number;
   windowHours: number;
-  share: string;
+  /** Legacy: share-based K label from markets opened before fixed K. Not written any more. */
+  share?: string;
   baseRate: { pct: number; sample: number };
 };
 

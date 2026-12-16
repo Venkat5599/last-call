@@ -6,6 +6,7 @@ import type { ChainIndex } from "../chain/index.js";
 import type { MarketOnChain } from "../chain/viem.js";
 import { filterCitations, stripXLinks } from "../core/citations.js";
 import { reasonsHash } from "../core/estimate.js";
+import { windowLabel } from "../core/kw.js";
 import { readAnswerBytes } from "../core/answer.js";
 import { holdersNow } from "../jobs/settle.js";
 import type { Store } from "../store.js";
@@ -55,17 +56,19 @@ function utcLabel(sec: number) {
 
 export function questionFor(m: MarketOnChain, windowHours: number | null): string {
   if (m.kind === 1) return `Will this reason be proven wrong before ${utcLabel(m.closesAt)}?`;
-  if (windowHours) return `Will at least ${m.threshold} of ${m.openingHolders} holders close within ${windowHours} hours?`;
-  return `Will at least ${m.threshold} of ${m.openingHolders} holders close before ${utcLabel(m.closesAt)}?`;
+  if (windowHours)
+    return `Will at least ${m.threshold} of the ${m.openingHolders} holders close their position within ${windowLabel(windowHours)}?`;
+  return `Will at least ${m.threshold} of the ${m.openingHolders} holders close their position before ${utcLabel(m.closesAt)}?`;
 }
 
 /**
  * Outcome shown to people: the proposed outcome. A market refunded because a challenge was upheld,
  * or because it was paused before any proposal, shows "invalid". A market refunded only because
- * nobody staked on the winning side keeps its outcome.
+ * nobody staked on the winning side keeps its outcome. An expired market (expire() after the
+ * 7 day resolve timeout) shows "invalid".
  */
-export function outcomeOf(m: MarketOnChain, challengeConfirmed?: boolean): MarketView["outcome"] {
-  if (m.status === 4 && (m.proposed === 0 || challengeConfirmed === false)) return "invalid";
+export function outcomeOf(m: MarketOnChain, challengeConfirmed?: boolean, expired = false): MarketView["outcome"] {
+  if (m.status === 4 && (expired || m.proposed === 0 || challengeConfirmed === false)) return "invalid";
   return OUTCOMES[m.proposed] ?? null;
 }
 
@@ -151,7 +154,7 @@ export class Views {
       estimate: this.estimateOf(m),
       pool: { yes: formatUnits(m.yesPool, 18), no: formatUnits(m.noPool, 18) },
       status: STATUS[m.status],
-      outcome: outcomeOf(m, this.d.index.resolutions.get(m.id)),
+      outcome: outcomeOf(m, this.d.index.resolutions.get(m.id), this.d.index.expired.has(m.id)),
       challengeEndsAt: m.challengeEndsAt ? iso(m.challengeEndsAt) : null,
     };
   }
