@@ -2,11 +2,13 @@ SHELL := /bin/bash
 export PATH := $(HOME)/.foundry/bin:$(PATH)
 
 .PHONY: help dev preview build e2e test test-contracts test-server test-server-live test-dashboard \
-        deploy-local deploy-sepolia deploy-sepolia-check check-links lint-scripts install
+        deploy-local deploy-sepolia deploy-sepolia-check check-links lint-scripts install demo demo-stop
 
 help:
 	@echo "make dev                 anvil + contracts + API + dashboard + landing, one command"
 	@echo "make preview             build the dashboard, serve landing + /app + /api on one origin (:8080)"
+	@echo "make demo                click-only local demo: open, settled and reversed markets on :8080 (stays running)"
+	@echo "make demo-stop           stop what make demo started"
 	@echo "make e2e                 end-to-end check on a throwaway local chain"
 	@echo "make test                contracts, server unit and dashboard tests"
 	@echo "make test-server-live    server checks against the real Centaur API (needs a key)"
@@ -30,6 +32,12 @@ preview: build
 
 e2e:
 	./scripts/e2e.sh
+
+demo:
+	./scripts/demo-prep.sh
+
+demo-stop:
+	./scripts/demo-stop.sh
 
 test: test-contracts test-server test-dashboard
 
