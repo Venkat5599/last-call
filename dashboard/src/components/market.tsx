@@ -22,6 +22,27 @@ export function StatusPill({ status }: { status: MarketStatus }) {
   return <Pill tone={tone}>{label}</Pill>
 }
 
+export const THESIS_ENDED_TEXT = "This reason has already ended; the result is known. Staking stays open until the close time set by the contract."
+
+/** Reason markets have no early close: warn when the thesis already ended but the market is still open. */
+export function thesisEndedWhileOpen(m: Pick<MarketView, "kind" | "thesisEnded">, status: MarketStatus): boolean {
+  return m.kind === "reason" && !!m.thesisEnded && status === "open"
+}
+
+export function ThesisEndedNotice({ m, status, className }: { m: Pick<MarketView, "kind" | "thesisEnded">; status: MarketStatus; className?: string }) {
+  if (!thesisEndedWhileOpen(m, status) || !m.thesisEnded) return null
+  const e = m.thesisEnded
+  return (
+    <div role="alert" data-testid="thesis-ended" className={cn("flex items-start gap-2 rounded-xl border border-coral/40 bg-coral/10 px-3 py-2 text-[13px]", className)}>
+      <AlertCircle className="mt-0.5 size-4 shrink-0 text-coral-ink" aria-hidden="true" />
+      <p className="min-w-0 text-pretty">
+        {THESIS_ENDED_TEXT}
+        <span className="text-muted-foreground"> Ended: {e.reason}{e.endedAt ? `, ${new Date(e.endedAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}.</span>
+      </p>
+    </div>
+  )
+}
+
 export function outcomeWords(kind: MarketView["kind"], outcome: MarketOutcome | null): string {
   if (outcome === "invalid") return "No result: everyone refunded"
   if (outcome === null) return "No result yet"

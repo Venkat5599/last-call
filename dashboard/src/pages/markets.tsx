@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { PageHeader } from "@/components/page"
-import { ApiNotice, Countdown, Empty, HoldersFigure, PoolBar, SkeletonRows, StatusPill, sideWords } from "@/components/market"
+import { ApiNotice, Countdown, Empty, HoldersFigure, PoolBar, SkeletonRows, StatusPill, ThesisEndedNotice, sideWords } from "@/components/market"
 import { api } from "@/lib/api"
 import { poolToUnits, testTokens } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
@@ -88,6 +88,7 @@ export function MarketCard({ m }: { m: MarketView }) {
       </div>
       <p className="mt-2 font-heading text-[17px] leading-snug font-medium text-pretty group-hover:text-primary">{m.question}</p>
       <p className="mt-1 truncate text-[13px] text-muted-foreground">{m.title}</p>
+      <ThesisEndedNotice m={m} status={m.status} className="mt-3" />
       <dl className="mt-4 grid grid-cols-3 gap-3 text-[13px]">
         <div className="min-w-0">
           <dt className="text-muted-foreground">{m.kind === "backers" ? "Still holding" : "Holders at open"}</dt>

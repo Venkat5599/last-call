@@ -20,6 +20,10 @@ export type MarketView = {
   status: MarketStatus
   outcome: MarketOutcome | null
   challengeEndsAt: string | null
+  /** Reason markets: the wrongIf line the question is about. Absent on Backers markets. */
+  wrongIf?: string | null
+  /** Reason markets: the thesis was seen ended (or deleted/merged) before close. Absent or null otherwise. */
+  thesisEnded?: { reason: string; endedAt: string | null; seenAt: string } | null
 }
 
 export type Citation = { title: string; url: string; publishedOn: string }

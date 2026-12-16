@@ -3,7 +3,7 @@ import { ArrowLeft, Check, X } from "lucide-react"
 import { keccak256 } from "viem"
 
 import { Panel, PanelHead, Pill } from "@/components/page"
-import { ApiNotice, Countdown, Empty, HoldersFigure, PoolBar, SkeletonRows, StatusPill, TxList, outcomeWords, sideWords } from "@/components/market"
+import { ApiNotice, Countdown, Empty, HoldersFigure, PoolBar, SkeletonRows, StatusPill, ThesisEndedNotice, TxList, outcomeWords, sideWords } from "@/components/market"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, ApiError, domainOf, isBlockedLink } from "@/lib/api"
@@ -65,6 +65,12 @@ function Detail({ m, chain }: { m: MarketDetail; chain: MarketChainState }) {
           <span>Market {m.id}</span>
         </div>
         <h1 className="max-w-[40ch] font-heading text-[28px] leading-tight font-medium tracking-[-0.01em] text-pretty">{m.question}</h1>
+        {m.kind === "reason" && m.wrongIf && (
+          <p className="max-w-[60ch] text-sm text-pretty text-muted-foreground">
+            <span className="text-foreground">Wrong if:</span> {m.wrongIf}
+          </p>
+        )}
+        <ThesisEndedNotice m={m} status={status} className="max-w-[60ch]" />
       </header>
 
       {/* Phones: the numbers, then the action, then the details. Desktop: the action stays in a side column. */}
