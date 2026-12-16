@@ -236,4 +236,10 @@ export const actions = {
       const cfg = useConfig.getState().config
       if (cfg) await send({ address: cfg.lastCall, abi: lastCallFullAbi, functionName: "refund", args: [BigInt(marketId)], label: "Refund my stake" }, marketId)
     }),
+  /** expire(): anyone, once the server missed its deadline; the market moves to Refunding. */
+  expire: (marketId: number) =>
+    guarded("Releasing stakes", async () => {
+      const cfg = useConfig.getState().config
+      if (cfg) await send({ address: cfg.lastCall, abi: lastCallFullAbi, functionName: "expire", args: [BigInt(marketId)], label: "Release stakes" }, marketId)
+    }),
 }

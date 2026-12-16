@@ -11,7 +11,7 @@ import { chainName, useConfig } from "@/lib/chain"
 import { parseAmount, plural, poolToUnits, tokens, when } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href, useRoute } from "@/lib/router"
-import { challengeBlock, claimBlock, refundBlock, stakeBlock } from "@/lib/rules"
+import { challengeBlock, claimBlock, expireBlock, expiresAtMs, refundBlock, shownOutcome, stakeBlock } from "@/lib/rules"
 import type { MarketDetail } from "@/lib/types"
 import { useMarketChain, useWalletCtx, type MarketChainState } from "@/lib/use-chain"
 import { cn } from "@/lib/utils"
@@ -42,6 +42,9 @@ function Detail({ m, chain }: { m: MarketDetail; chain: MarketChainState }) {
   const yes = chain.market?.yesPool ?? poolToUnits(m.pool.yes)
   const no = chain.market?.noPool ?? poolToUnits(m.pool.no)
   const status = chain.market?.status ?? m.status
+  const now = useNow(1000)
+  const closesAtMs = chain.market?.closesAt ? chain.market.closesAt * 1000 : new Date(m.closesAt).getTime()
+  const staking = status === "open" && now < closesAtMs
   return (
     <>
       <header className="grid gap-2">
@@ -61,7 +64,7 @@ function Detail({ m, chain }: { m: MarketDetail; chain: MarketChainState }) {
           <Glance m={m} yes={yes} no={no} status={status} />
         </div>
         <aside className="grid min-w-0 grid-cols-1 gap-6 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          {status === "open" ? <StakePanel m={m} chain={chain} yes={yes} no={no} /> : <ProposalPanel m={m} chain={chain} status={status} />}
+          {staking ? <StakePanel m={m} chain={chain} yes={yes} no={no} /> : <ProposalPanel m={m} chain={chain} status={status} />}
           <PayoutPanel m={m} chain={chain} status={status} />
           <MarketTxs id={m.id} />
           {chain.error && <p className="text-[13px] text-coral-ink">{chain.error}</p>}
@@ -284,10 +287,11 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
       <Panel className="px-5 py-5">
         <h2 className="text-[15px] font-medium">Result</h2>
         <p className="mt-2 text-sm text-muted-foreground">Staking has closed. The server reads Centaur fresh and proposes the result within a few minutes.</p>
+        <ReleaseStakes m={m} chain={chain} status={status} />
       </Panel>
     )
   }
-  const outcome = (chain.market?.proposed ?? m.proposal?.outcome ?? null) as MarketDetail["outcome"]
+  const outcome = shownOutcome({ status: status as MarketDetail["status"], chainProposed: chain.market?.proposed ?? (m.proposal?.outcome as MarketDetail["outcome"]) ?? null, challenger: chain.market?.challenger, apiStatus: m.status, apiOutcome: m.outcome })
   const block = !limits
     ? "Reading the contract’s limits"
     : challengeBlock({
@@ -312,6 +316,7 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
         </p>
       )}
       {status === "challenged" && <p className="mt-1 text-sm text-muted-foreground">Challenged. The server re-reads Centaur and confirms or overturns the result.</p>}
+      {status === "challenged" && <ReleaseStakes m={m} chain={chain} status={status} />}
       <dl className="mt-3 grid gap-1 text-[13px]">
         <dt className="text-muted-foreground">Answer hash on chain</dt>
         <dd className="num break-all">{chain.market?.answerHash ?? m.proposal?.answerHash ?? "–"}</dd>
@@ -390,8 +395,10 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
   const now = useNow(1000)
   const busy = useWallet((s) => s.busy)
   const fee = useConfig((s) => s.limits?.feeBps)
+  const resolveTimeout = useConfig((s) => s.limits?.resolveTimeoutSec)
   const w = useWalletCtx()
-  if (status === "open" && !chain.paused) return null
+  const closesAtMs = chain.market?.closesAt ? chain.market.closesAt * 1000 : new Date(m.closesAt).getTime()
+  if (status === "open" && !chain.paused && now < closesAtMs) return null
   // A connected wallet with nothing staked here has nothing to claim or refund; the panel would only add noise.
   if (w.connected && chain.mine && chain.mine.yes + chain.mine.no === 0n) return null
   const ctx = {
@@ -399,12 +406,14 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
     rightChain: w.rightChain,
     chainName: w.want ? chainName(w.want) : "the app’s chain",
     status: status as MarketDetail["status"],
-    outcome: (chain.market?.proposed ?? m.outcome) as MarketDetail["outcome"],
+    outcome: shownOutcome({ status: status as MarketDetail["status"], chainProposed: chain.market?.proposed, challenger: chain.market?.challenger, apiStatus: m.status, apiOutcome: m.outcome }),
     challengeEndsAtMs: chain.market?.challengeEndsAt ? chain.market.challengeEndsAt * 1000 : m.challengeEndsAt ? new Date(m.challengeEndsAt).getTime() : null,
     now,
     myYes: chain.mine?.yes ?? 0n,
     myNo: chain.mine?.no ?? 0n,
     claimed: chain.claimed,
+    closesAtMs,
+    resolveTimeoutMs: resolveTimeout === undefined ? null : Number(resolveTimeout) * 1000,
   }
   const claim = claimBlock(ctx)
   const refund = refundBlock({ ...ctx, paused: chain.paused })
@@ -437,5 +446,33 @@ function MarketTxs({ id }: { id: number }) {
       <h2 className="mb-3 text-[15px] font-medium">Your transactions here</h2>
       <TxList txs={mine} chainId={chainId} />
     </Panel>
+  )
+}
+
+/** "Release stakes": expire() once the server has missed its deadline (7 days after close, or after an unanswered challenge). */
+function ReleaseStakes({ m, chain, status }: { m: MarketDetail; chain: MarketChainState; status: string }) {
+  const now = useNow(1000)
+  const busy = useWallet((s) => s.busy)
+  const resolveTimeout = useConfig((s) => s.limits?.resolveTimeoutSec)
+  const w = useWalletCtx()
+  const ctx = {
+    connected: w.connected,
+    rightChain: w.rightChain,
+    chainName: w.want ? chainName(w.want) : "the app’s chain",
+    status: status as MarketDetail["status"],
+    now,
+    closesAtMs: chain.market?.closesAt ? chain.market.closesAt * 1000 : new Date(m.closesAt).getTime(),
+    challengeEndsAtMs: chain.market?.challengeEndsAt ? chain.market.challengeEndsAt * 1000 : m.challengeEndsAt ? new Date(m.challengeEndsAt).getTime() : null,
+    resolveTimeoutMs: resolveTimeout === undefined ? null : Number(resolveTimeout) * 1000,
+  }
+  const block = expireBlock(ctx)
+  const at = expiresAtMs(ctx)
+  return (
+    <div className="mt-4 border-t pt-4">
+      <Button variant="outline" className="w-full" size="lg" disabled={block !== null || busy !== null} onClick={() => actions.expire(m.id)}>
+        {busy ?? "Release stakes"}
+      </Button>
+      <Reason text={block ?? `The server missed its deadline${at ? ` (${when(new Date(at).toISOString())})` : ""}. Anyone can release the stakes; then every staker takes theirs back with Refund.`} />
+    </div>
   )
 }

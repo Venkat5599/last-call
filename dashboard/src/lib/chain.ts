@@ -22,7 +22,7 @@ export function chainName(chainId: number): string {
   return `Chain ${chainId}`
 }
 
-export type Limits = { maxStakePerWallet: bigint; maxPool: bigint; challengeBond: bigint; feeBps: bigint; fromSpec: boolean }
+export type Limits = { maxStakePerWallet: bigint; maxPool: bigint; challengeBond: bigint; feeBps: bigint; resolveTimeoutSec: bigint; fromSpec: boolean }
 
 type ConfigState = {
   config: AppConfig | null
@@ -65,14 +65,15 @@ export function startConfig() {
 }
 
 async function readLimits(client: PublicClient, cfg: AppConfig): Promise<Limits> {
-  const read = (functionName: "MAX_STAKE_PER_WALLET" | "MAX_POOL" | "CHALLENGE_BOND" | "FEE_BPS") =>
+  const read = (functionName: "MAX_STAKE_PER_WALLET" | "MAX_POOL" | "CHALLENGE_BOND" | "FEE_BPS" | "RESOLVE_TIMEOUT") =>
     client.readContract({ address: cfg.lastCall, abi: lastCallAbi, functionName }).then((v) => v as bigint).catch(() => null)
-  const [a, b, c, d] = await Promise.all([read("MAX_STAKE_PER_WALLET"), read("MAX_POOL"), read("CHALLENGE_BOND"), read("FEE_BPS")])
+  const [a, b, c, d, e] = await Promise.all([read("MAX_STAKE_PER_WALLET"), read("MAX_POOL"), read("CHALLENGE_BOND"), read("FEE_BPS"), read("RESOLVE_TIMEOUT")])
   return {
     maxStakePerWallet: a ?? SPEC_LIMITS.maxStakePerWallet,
     maxPool: b ?? SPEC_LIMITS.maxPool,
     challengeBond: c ?? SPEC_LIMITS.challengeBond,
     feeBps: d ?? SPEC_LIMITS.feeBps,
+    resolveTimeoutSec: e ?? SPEC_LIMITS.resolveTimeoutSec,
     fromSpec: a === null || b === null || c === null,
   }
 }

@@ -21,6 +21,7 @@ const EDGES: [string, string][] = [
   ["Centaur cannot be reached at close", "The server retries for an hour, then proposes no result and everyone is refunded. It never proposes from a cached answer."],
   ["The call is deleted or merged", "Refund."],
   ["The pause switch is pressed", "Open markets refund. Settled markets are not touched."],
+  ["The server never answers", "Seven days after close with no proposed result, or seven days after a challenge nobody answered, anyone can press Release stakes. The market refunds every stake and a challenger gets the bond back."],
   ["Reason markets", "Yes if the call ends as proven wrong before the market closes; no if it is still standing or ended any other way."],
 ]
 

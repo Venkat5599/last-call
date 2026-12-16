@@ -9,7 +9,7 @@ import { chainName, readMarket, readPaused, useConfig, type ChainMarket } from "
 import { tokens } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href } from "@/lib/router"
-import { claimBlock, faucetBlock as faucetRule, refundBlock } from "@/lib/rules"
+import { claimBlock, faucetBlock as faucetRule, refundBlock, shownOutcome } from "@/lib/rules"
 import type { MarketView } from "@/lib/types"
 import { useTokenBalance, useWalletCtx } from "@/lib/use-chain"
 import { actions, hasAnyWallet, useWallet } from "@/lib/wallet"
@@ -106,6 +106,7 @@ function MyStakes() {
   const list = useLoad((s) => api.markets("all", s), "markets-all", 30_000)
   const [rows, setRows] = useState<Row[] | null>(null)
   const [paused, setPaused] = useState<boolean | null>(null)
+  const resolveTimeout = useConfig((s) => s.limits?.resolveTimeoutSec)
   const [error, setError] = useState<string | null>(null)
   const ids = (list.data ?? []).map((m) => m.id).join(",")
 
@@ -158,12 +159,14 @@ function MyStakes() {
                 rightChain: w.rightChain,
                 chainName: w.want ? chainName(w.want) : "the app’s chain",
                 status,
-                outcome: chain?.proposed ?? m.outcome,
+                outcome: shownOutcome({ status, chainProposed: chain?.proposed, challenger: chain?.challenger, apiStatus: m.status, apiOutcome: m.outcome }),
                 challengeEndsAtMs: chain?.challengeEndsAt ? chain.challengeEndsAt * 1000 : m.challengeEndsAt ? new Date(m.challengeEndsAt).getTime() : null,
                 now,
                 myYes: yes,
                 myNo: no,
                 claimed,
+                closesAtMs: chain?.closesAt ? chain.closesAt * 1000 : new Date(m.closesAt).getTime(),
+                resolveTimeoutMs: resolveTimeout === undefined ? null : Number(resolveTimeout) * 1000,
               }
               const claim = claimBlock(ctx)
               const refund = refundBlock({ ...ctx, paused })

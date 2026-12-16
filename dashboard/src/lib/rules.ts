@@ -79,6 +79,27 @@ export type PayoutCtx = WalletCtx & {
   claimed?: boolean | null
 }
 
+/**
+ * The outcome to show. A refunding market with no proposal (paused or expired before a proposal) or
+ * with a challenger (challenge upheld, or expired while unanswered) has no result: invalid. Refunding
+ * with a proposal and no challenger means nobody staked on the winning side, so it keeps its outcome.
+ * The server's outcome wins when it already agrees the market is refunding.
+ */
+export function shownOutcome(c: {
+  status: MarketStatus
+  chainProposed: MarketOutcome | null | undefined
+  challenger?: string | null
+  apiStatus: MarketStatus | "expired" | string
+  apiOutcome: MarketOutcome | null
+}): MarketOutcome | null {
+  if (c.apiStatus === "expired") return "invalid"
+  if (c.status !== "refunding") return c.chainProposed ?? c.apiOutcome
+  if (c.apiStatus === "refunding" && c.apiOutcome) return c.apiOutcome
+  const challenged = !!c.challenger && !/^0x0+$/.test(c.challenger)
+  if (!c.chainProposed || challenged) return "invalid"
+  return c.chainProposed
+}
+
 /** Proposed past the window counts as settled: claim settles it first (BUILD.md). */
 export function isSettledForClaim(c: Pick<PayoutCtx, "status" | "challengeEndsAtMs" | "now">) {
   return c.status === "settled" || (c.status === "proposed" && c.challengeEndsAtMs !== null && c.now >= c.challengeEndsAtMs)
@@ -96,9 +117,40 @@ export function claimBlock(c: PayoutCtx): string | null {
   return null
 }
 
-export function refundBlock(c: PayoutCtx & { paused: boolean | null }): string | null {
-  const refundable = c.status === "refunding" || c.outcome === "invalid" || (c.paused === true && c.status === "open")
-  if (!refundable) return "Refunds open only if the market is cancelled, paused or overturned"
+/** Timing the timeout escape needs; optional so older callers keep working. */
+export type TimeoutCtx = { closesAtMs?: number | null; resolveTimeoutMs?: number | null }
+
+/**
+ * When `expire` becomes callable (contract RESOLVE_TIMEOUT, 7 days): an Open market with no proposal
+ * at closesAt + timeout, a Challenged market at challengeEndsAt + timeout. Null when it never will.
+ */
+export function expiresAtMs(c: Pick<PayoutCtx, "status" | "challengeEndsAtMs"> & TimeoutCtx): number | null {
+  if (!c.resolveTimeoutMs) return null
+  if (c.status === "open" && c.closesAtMs != null) return c.closesAtMs + c.resolveTimeoutMs
+  if (c.status === "challenged" && c.challengeEndsAtMs != null) return c.challengeEndsAtMs + c.resolveTimeoutMs
+  return null
+}
+
+const at = (ms: number) => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+
+/** "Release stakes" (expire): anyone may call it once the server has missed its deadline. */
+export function expireBlock(c: WalletCtx & Pick<PayoutCtx, "status" | "challengeEndsAtMs" | "now"> & TimeoutCtx): string | null {
+  if (c.status === "refunding") return "Stakes are already released; stakers use Refund"
+  if (c.status === "settled") return "This market has a result; nothing to release"
+  if (c.status === "proposed") return "A result is proposed; stakes are released only if the server never answers"
+  const t = expiresAtMs(c)
+  if (t === null) return c.resolveTimeoutMs ? "Not known yet when stakes could be released" : "Reading the contract’s timeout"
+  if (c.status === "open" && c.closesAtMs != null && c.now < c.closesAtMs) return "Staking is still open"
+  if (c.now < t) return c.status === "challenged" ? `If the challenge is not answered, anyone can release the stakes from ${at(t)}` : `If no result is proposed, anyone can release the stakes from ${at(t)}`
+  return walletReason(c)
+}
+
+export function refundBlock(c: PayoutCtx & TimeoutCtx & { paused: boolean | null }): string | null {
+  // refund() runs expire() first, so a market past its timeout is refundable too.
+  const t = expiresAtMs(c)
+  const expirable = t !== null && c.now >= t
+  const refundable = c.status === "refunding" || c.outcome === "invalid" || (c.paused === true && c.status === "open") || expirable
+  if (!refundable) return "Refunds open only if the market is cancelled, paused, overturned or left unanswered for 7 days"
   const w = walletReason(c)
   if (w) return w
   if (c.claimed) return "You already took your stake back"

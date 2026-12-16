@@ -47,8 +47,8 @@ async function json<T>(path: string, signal?: AbortSignal): Promise<T> {
 export const api = {
   config: (s?: AbortSignal) => json<AppConfig>("/api/config", s),
   health: (s?: AbortSignal) => json<Health>("/api/health", s),
-  markets: (status: "open" | "proposed" | "settled" | "all", s?: AbortSignal) => json<MarketView[]>(`/api/markets?status=${status}`, s),
-  market: async (id: number, s?: AbortSignal) => cleanDetail(await json<MarketDetail>(`/api/markets/${id}`, s)),
+  markets: async (status: "open" | "proposed" | "settled" | "all", s?: AbortSignal) => (await json<MarketView[]>(`/api/markets?status=${status}`, s)).map(expiredView),
+  market: async (id: number, s?: AbortSignal) => cleanDetail(expiredView(await json<MarketDetail>(`/api/markets/${id}`, s))),
   replay: async (s?: AbortSignal) => normaliseReplay(await json<unknown>("/api/replay", s)),
   /** The stored answer as the exact bytes the server sends; hashing re-encoded JSON would not match. */
   answerBytes: async (id: number, s?: AbortSignal) => new Uint8Array(await (await request(`/api/markets/${id}/answer`, s)).arrayBuffer()),
@@ -79,4 +79,11 @@ export function domainOf(url: string): string {
 export function cleanDetail(d: MarketDetail): MarketDetail {
   if (!d.context) return d
   return { ...d, context: { ...d.context, citations: (d.context.citations ?? []).filter((c) => !isBlockedLink(c.url)) } }
+}
+
+/** An expired market (expire() after the 7 day timeout) is refunding with no result, whatever spelling the server uses. */
+export function expiredView<T extends MarketView>(m: T): T {
+  const raw = m as unknown as { expired?: boolean; status: string }
+  if (raw.status === "expired" || raw.expired === true) return { ...m, status: "refunding", outcome: "invalid" }
+  return m
 }

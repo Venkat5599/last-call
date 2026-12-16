@@ -53,6 +53,7 @@ export const lastCallAbi = [
   view("MAX_POOL"),
   view("CHALLENGE_BOND"),
   view("FEE_BPS"),
+  view("RESOLVE_TIMEOUT"),
   view("paused", [{ name: "", type: "bool" }]),
   {
     type: "function",
@@ -78,6 +79,7 @@ export const lastCallAbi = [
   { type: "function", name: "challenge", stateMutability: "nonpayable", inputs: [{ name: "marketId", type: "uint256" }], outputs: [] },
   { type: "function", name: "claim", stateMutability: "nonpayable", inputs: [{ name: "marketId", type: "uint256" }], outputs: [] },
   { type: "function", name: "refund", stateMutability: "nonpayable", inputs: [{ name: "marketId", type: "uint256" }], outputs: [] },
+  { type: "function", name: "expire", stateMutability: "nonpayable", inputs: [{ name: "marketId", type: "uint256" }], outputs: [] },
 ] as const
 
 export const tokenAbi = [
@@ -130,6 +132,22 @@ export const ERROR_WORDS: Record<string, string> = {
   FaucetCooldown: "The faucet gives test tokens once every 24 hours",
   InsufficientAllowance: "The approval is smaller than the amount",
   InsufficientBalance: "You do not hold enough test tokens",
+  TooLate: "Too late: the server missed its deadline, so this market can only be released and refunded",
+  NotExpirable: "Stakes cannot be released yet: the server still has time to answer, or the market already has a result",
+  NotClosed: "The market has not closed yet",
+  NotChallenged: "This result is not being challenged",
+  NotPaused: "The contract is not paused",
+  BadParams: "The contract refused these values",
+  BadOutcome: "That is not a valid outcome",
+  BadBps: "The estimate must be between 0% and 100%",
+  TransferFailed: "The token transfer failed",
+  Reentrancy: "The contract is busy with another call; try again",
+  NotOwner: "Only the contract owner can do that",
+  NotOpener: "Only the server’s opener can do that",
+  NotAgent: "Only the estimate agent can do that",
+  NotProposer: "Only the server’s proposer can do that",
+  ZeroAddress: "An address was empty",
+  ZeroWindow: "The challenge window must be between 1 second and 30 days",
 }
 
 /** Design limits from BUILD.md, used only if the contract does not expose the constant. */
@@ -138,4 +156,5 @@ export const SPEC_LIMITS = {
   maxPool: 5_000n * 10n ** 18n,
   challengeBond: 10n * 10n ** 18n,
   feeBps: 200n,
+  resolveTimeoutSec: 7n * 24n * 3600n,
 }
