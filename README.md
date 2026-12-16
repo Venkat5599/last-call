@@ -11,11 +11,11 @@ Checked on 16 Dec 2026. "Verified" means a command in this README was run and pa
 | Part | Built | Verified | Pending |
 |---|---|---|---|
 | Contracts (`contracts/`) | `LastCall.sol`, `TestToken.sol`, deploy script | `forge test` passes; deployed and exercised on local anvil by `make e2e` | Base Sepolia deploy: the deployer has no Base Sepolia ETH yet (`make deploy-sepolia-check` prints the address and amount) |
-| Server (`server/`) | Centaur client, HTTP API, opener, estimate agent, proposer, challenge responder, replay | Unit tests pass; the 7 live Centaur checks pass with a key; `make e2e` saw the proposer propose from a fresh read and the served answer hash match the chain | Reason markets: the proposer can settle them, but the opener only opens Backers markets. No webhooks |
-| Replay (`server/data/replay.json`) | 89 days, 54 theses | Published at `GET /api/replay` | **No (K, W) pair has a base rate in the 30-70% band, so the opener opens no markets on live data.** See [docs/RISKS.md](docs/RISKS.md) |
+| Server (`server/`) | Centaur client, HTTP API, opener, estimate agent, proposer, challenge responder, replay | 59 unit tests pass; the 7 live Centaur checks pass with a key; on a local chain the server's own opener opened 3 markets on live theses, and `make e2e` saw the proposer propose from a fresh read and the served answer hash match the chain | Reason markets: the proposer can settle them, but the opener only opens Backers markets. No webhooks |
+| Replay (`server/data/replay.json`) | 88 days, 54 live theses, fixed K = 1, 2, 3 over 1 to 30 days | Published at `GET /api/replay`. 5 of 15 (K, W) pairs have a usable base rate between 30% and 70%; the opener uses the shortest: at least 1 holder closes within 7 days, 46.4% of 317 past windows | Holders are counted among today's backers only, which can bias the rates. See [docs/RISKS.md](docs/RISKS.md) |
 | Dashboard (`dashboard/`) | Markets, market detail, results, how it settles, wallet | Typecheck, tests and production build pass | Not checked against a public chain yet |
 | Landing (`web/`) | Static page | Served by `make dev` and `make preview` | |
-| End to end | `scripts/e2e.sh` | 14 passed, 0 failed, 0 skipped on a real live thesis | |
+| End to end | `scripts/e2e.sh` | 14 passed, 0 failed, 0 skipped: the server's own opener opened a market on a live thesis, and the chain clock was moved forward 7 days on the local chain so it could settle | |
 | CI | `.github/workflows/ci.yml` | Each job's commands pass locally | Not yet run on GitHub |
 | Hosting | `scripts/serve.mjs` serves everything on one origin | `make preview` checked locally | No public host yet |
 
@@ -50,10 +50,10 @@ Nobody at Last Call decides who won. The trader wrote the "wrong if" line, the b
 
 | Market | The question | Settles from | Runs for |
 |---|---|---|---|
-| **Backers** | "Will half of this call's backers drop out within 24 hours?" | The number of backers still holding a position on the call's side, read from Centaur at open and at close | Hours |
+| **Backers** | "Will at least 1 of the 19 holders close their position within 7 days?" | Which of the holders at open still hold a position on the call's side at close, read from Centaur | About a week (1 to 4 weeks) |
 | **Reason** | "Will this reason be proven wrong before its time frame ends?" | Centaur's verdict on the thesis, with its cited sources | Days to weeks |
 
-Backers markets are the main product. They settle the same day, so the result is fast and visible. Only someone with Centaur's backer holdings can settle them. Reason markets are the slower, second product.
+Backers markets are the main product. Only someone with Centaur's backer holdings can settle them. The question is always "at least K of the N holders within W". K and W come from a replay of the last 88 days: the server only uses a pair whose past rate was between 30% and 70%, and takes the shortest such window. Today that is K = 1 within 7 days, which came true in 46.4% of 317 past windows. That rate counts only traders who still back the call today, so it can be biased. Reason markets are the second product.
 
 ## Why it needs Centaur
 
@@ -81,11 +81,13 @@ Full rules: [docs/SETTLEMENT.md](docs/SETTLEMENT.md).
 
 ## The demo moment
 
-A Backers market opened in the morning on a fresh call: 12 traders backed it. By the afternoon, 7 have closed their positions without a word. The window closes, the result is proposed, the challenge window passes, and payouts land. A share card appears:
+A market takes a week to settle on its own, so the demo shows the parts that are fast and true today:
 
-> "Long BTC. 12 traders backed it at 09:00. By 15:00, 7 had quietly left. 71% of stakers saw it coming."
+1. **Check the answer yourself.** On a proposed market, press "Check the answer". The browser downloads the stored Centaur answer, hashes it (keccak256) and compares it with the hash on chain. They match, or the page says they do not.
+2. **The challenge window.** Before a result pays, anyone can post a bond to challenge it. The server re-reads Centaur and either confirms the result or refunds the market.
+3. **A full cycle on a local chain.** `make e2e` lets the server's own opener open a market on a live call (in the last run: at least 1 of 19 holders within 7 days, base rate 46.4%), stakes from two wallets, then moves the local chain's clock forward 7 days. This time warp only exists on the local test chain. The proposer reads Centaur, proposes, the answer hash matches the chain, and the payouts add up.
 
-The numbers in that card are an illustration of the format, not a result.
+On a public chain, the same market would take the full 7 days.
 
 ## Limits anyone can check
 
@@ -95,6 +97,7 @@ Every limit below is enforced by the contract, except where it names a server ke
 - a stake cap per wallet per market, and a cap per market;
 - only the opener key can open a market, and the opener only uses theses Centaur tracks;
 - every result waits 2 hours for a challenge before it pays;
+- if no result is proposed within 7 days of close, or a challenge goes unanswered for 7 days, anyone can expire the market and every stake is refunded;
 - a pause switch that freezes staking and refunds open markets;
 - the pricing agent's key can post estimates and nothing else.
 
@@ -107,7 +110,7 @@ What Last Call does differently:
 - **The settlement source is the traders' own record.** Backers markets settle on real positions held or closed, not on what anyone said about them. Reason markets settle on the trader's own "wrong if" line, fixed before the first stake.
 - **No model decides the outcome.** Prior work uses an AI to read the news and pick a winner. Here, a model only writes the estimate's explanation.
 - **Anyone can challenge a result before it pays.** Prior work posts a hash of its evidence. Last Call does that and adds a window where a wrong result can be reversed.
-- **Same-day results.** Backers markets settle in hours, so the result is visible while people still care about the call.
+- **Odds set from history.** Each Backers question is sized so it came true 30% to 70% of the time in the past 88 days. Results take about a week, not hours.
 
 ## What it is not
 
@@ -135,7 +138,7 @@ make dev
 
 To stake from a browser wallet, add a network with RPC `http://127.0.0.1:8545` and chain id 31337, then use the faucet on the Wallet page.
 
-The opener opens no markets on live data today (see [Live status](#live-status)). To see a full market cycle locally, run `make e2e`.
+The opener runs a few seconds after the API starts and opens up to 3 Backers markets on live theses. They close in 7 days. To see a full market cycle in a minute, run `make e2e` (it moves the local chain's clock forward).
 
 ## Run the tests
 
@@ -215,7 +218,7 @@ The Centaur key is read only by the server. The server reads the role keys from 
 | `forge: command not found` | Install Foundry. The scripts add `~/.foundry/bin` to `PATH` themselves. |
 | Dashboard says "not answering", log mentions another Vite dev process | Another Vite server runs for `dashboard/`. Stop it, or run `DASH_BYPASS_LOCK=1 make dev`. |
 | A port is in use | Set `ANVIL_PORT`, `API_PORT`, `DASH_PORT` or `WEB_PORT` for `make dev`; `E2E_ANVIL_PORT` or `E2E_API_PORT` for `make e2e`. |
-| The app shows no markets | Expected on live data today: the opener opens none (see [docs/RISKS.md](docs/RISKS.md)). Check `.dev/server.log` for `opener:` lines. |
+| The app shows no markets | The opener needs `server/data/replay.json`, a Centaur key and live theses with at least 6 holders. Check `.dev/server.log` for `opener:` lines. |
 | `GET /api/health` reports `centaur: "error"` | The key is missing or wrong in `server/.env.local`, or Centaur is down. What the jobs do then: [docs/OPERATIONS.md](docs/OPERATIONS.md). |
 | Wallet transactions fail after restarting anvil | A restarted anvil is a new chain. `make dev` redeploys; reset the account's nonce in the wallet. |
 | `/app/` returns "dashboard not built" in preview | Run `make build` (or `make preview`, which builds first). |
