@@ -141,7 +141,8 @@ Cannot catch, or only warns about:
   `expire` the market after 7 days and everyone is refunded.
 - **Rule drift.** The rules are a copy. If the server's rules change and the copy does not, the
   verifier raises false alarms (or misses real ones). Keep `verifier/src/core.ts` in step with
-  `server/src/core`.
+  `server/src/core`. `verifier/test/parity.test.ts` runs both Reason rules on the same cases and
+  fails on any drift.
 
 ## Tests
 
