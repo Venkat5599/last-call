@@ -139,7 +139,7 @@ else
     cd "$ROOT/server"
     PORT="$API_PORT" RPC_URL="$RPC" CHAIN_ID=31337 DEPLOYMENT_FILE="$WORK/deployment.json" \
       DATA_DIR="$WORK/data" PUBLIC_BASE_URL="$API" JOBS=on \
-      PROPOSER_INTERVAL_MIN=0.05 OPENER_INTERVAL_MIN=1440 CHAIN_POLL_SEC=1 MAX_OPEN_PER_RUN=0 \
+      PROPOSER_INTERVAL_MIN=0.05 OPENER_INTERVAL_MIN=1440 CHAIN_POLL_SEC=1 MAX_OPEN_PER_RUN=1 \
       exec npx tsx "$entry"
   ) >"$WORK/server.log" 2>&1 &
   PIDS="$PIDS $!"
@@ -164,87 +164,53 @@ else
   fi
 fi
 
-# ---------------------------------------------------------------- 4. a real live thesis
-THESIS_JSON="$WORK/thesis.json"
+# ---------------------------------------------------------------- 4-5. the server's opener opens a market
+# The server's own opener runs once, 2 s after start (MAX_OPEN_PER_RUN=1): it reads live theses,
+# picks one with N >= 6 holders, takes (K, W) from the replay's fixed-K table (usable, 30-70%,
+# shortest window) and opens the market on chain, then the estimate agent posts its estimate.
 HAVE_THESIS=0
-if [ -z "$CENTAUR_KEY" ]; then
-  skip "pick live thesis" "no CENTAUR_API_KEY in server/.env.local"
-elif CENTAUR_API_KEY="$CENTAUR_KEY" python3 - "$THESIS_JSON" <<'PY'; then
-import json, os, sys, urllib.request
-base = os.environ.get("CENTAUR_BASE_URL", "https://api.centaur.io/v2")
-def get(p):
-    req = urllib.request.Request(base + p, headers={"x-api-key": os.environ["CENTAUR_API_KEY"], "accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)["data"]
-theses = get("/theses?limit=50")["theses"]
-for t in theses:
-    if not (6 <= int(t.get("backerCount") or 0) <= 50): continue
-    d = get(f"/theses/{t['id']}?backerLimit=50")
-    th, b = d["thesis"], d["backers"]
-    if b["total"] > len(b["items"]): continue
-    seen, holders = set(), []
-    for it in b["items"]:
-        h = it.get("holding") or {}
-        if h.get("direction") == th["side"] and it["traderId"] not in seen:
-            seen.add(it["traderId"]); holders.append({"traderId": it["traderId"], "name": it.get("traderName", "")})
-    if len(holders) >= 6:
-        json.dump({"thesisId": th["id"], "assetId": th["assetId"], "side": th["side"], "title": th.get("title", ""),
-                   "backers": b["total"], "holders": holders}, open(sys.argv[1], "w"))
-        sys.exit(0)
-sys.exit(3)
-PY
-  HAVE_THESIS=1
-  pass "pick live thesis" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("thesis", d["thesisId"], "N =", len(d["holders"]), "holders of", d["backers"], "backers")' "$THESIS_JSON")"
-else
-  fail "pick live thesis" "no live thesis with 6-50 backers and >= 6 holders, or Centaur unreachable"
-fi
-
-# ---------------------------------------------------------------- 5. open the market
-# The server's opener only opens when the replay finds a (K, W) with a 30-70% base rate.
-OPENER_NOTE="$(python3 -c '
+MID=0
+if [ "$SERVER_UP" = 1 ]; then
+  i=0
+  while [ "$i" -lt 120 ] && [ "$(cast call "$LASTCALL" "marketCount()(uint256)" --rpc-url "$RPC" | first)" = 0 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ "$(cast call "$LASTCALL" "marketCount()(uint256)" --rpc-url "$RPC" | first)" != 0 ] && [ -f "$WORK/data/markets/0.json" ]; then
+    HAVE_THESIS=1
+    PICK="$(python3 -c '
 import json,sys
-try:
-    d=json.load(open(sys.argv[1]))
-    ok=[r for r in d.get("rows",[]) if r.get("usable") and r.get("yesPct") is not None and 30<=r["yesPct"]<=70]
-    print("replay has %d qualifying (K, W) rows" % len(ok))
-except Exception as e:
-    print("no replay.json")
-' "$ROOT/server/data/replay.json")"
-NOW="$(cast block latest --field timestamp --rpc-url "$RPC")"
-CLOSES_AT=$((NOW + 3600))
-if [ "$HAVE_THESIS" = 1 ]; then
-  THESIS_ID="$(json_get "$THESIS_JSON" thesisId)"
-  N="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["holders"]))' "$THESIS_JSON")"
-else
-  THESIS_ID=0
-  N=6
-fi
-K=$(((N + 3) / 4)) # K = ceil(N / 4), the smallest share the replay uses
-MID="$(cast call "$LASTCALL" "marketCount()(uint256)" --rpc-url "$RPC" | first)"
-if send_as OPENER "$LASTCALL" "openMarket(uint64,uint8,uint32,uint32,uint64)" "$THESIS_ID" 0 "$N" "$K" "$CLOSES_AT"; then
-  if [ "$(market_field 1)" = "$THESIS_ID" ] && [ "$(market_field 3)" = "$N" ] && [ "$(market_field 4)" = "$K" ]; then
-    pass "open market (opener role)" "market $MID: K=$K of N=$N close within 1h; server opener skipped: $OPENER_NOTE"
+m=json.load(open(sys.argv[1]))
+w=m["windowHours"]; wl="%g days" % (w/24) if w>=48 else "%d hours" % w
+print("market %d: thesis %d, K=%d of N=%d within %s, base rate %s%% (n=%s)" % (m["marketId"], m["thesisId"], m["threshold"], len(m["openingHolders"]), wl, m["baseRate"]["pct"], m["baseRate"]["sample"]))
+' "$WORK/data/markets/0.json")"
+    pass "server opener opened" "$PICK (after ${i}s)"
+    if [ "$(market_field 6)" != 0 ]; then
+      pass "agent estimate posted" "estimate $(market_field 6) bps"
+    else
+      i=0
+      while [ "$i" -lt 30 ] && [ "$(market_field 6)" = 0 ]; do sleep 1; i=$((i + 1)); done
+      if [ "$(market_field 6)" != 0 ]; then pass "agent estimate posted" "estimate $(market_field 6) bps"; else fail "agent estimate posted" "no estimate; see .e2e/server.log"; fi
+    fi
   else
-    fail "open market (opener role)" "market $MID fields do not match"
-  fi
-  if [ "$HAVE_THESIS" = 1 ]; then
-    # Record the opening holders where the server's proposer reads them (what its opener writes).
-    python3 - "$THESIS_JSON" "$WORK/data/markets/$MID.json" "$MID" "$LASTCALL" "$NOW" "$K" <<'PY'
-import json, os, sys, datetime
-t = json.load(open(sys.argv[1]))
-os.makedirs(os.path.dirname(sys.argv[2]), exist_ok=True)
-json.dump({"marketId": int(sys.argv[3]), "chainId": 31337, "lastCall": sys.argv[4], "thesisId": t["thesisId"],
-           "assetId": t["assetId"],
-           "openedAt": datetime.datetime.fromtimestamp(int(sys.argv[5]), datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
-           "openingHolders": t["holders"], "threshold": int(sys.argv[6]), "windowHours": 1, "share": "1/4",
-           "baseRate": {"pct": 0, "sample": 0}}, open(sys.argv[2], "w"), indent=2)
-PY
+    fail "server opener opened" "no market within 120s; see .e2e/server.log ($(grep -m1 'opener:' "$WORK/server.log" || true))"
   fi
 else
-  fail "open market (opener role)" "openMarket reverted"
-  finish
-  exit $?
+  skip "server opener opened" "server not running (see step 3)"
 fi
+if [ "$HAVE_THESIS" = 0 ]; then
+  # Contract-only fallback so staking and payout are still exercised. Thesis 0 is not real.
+  NOW="$(cast block latest --field timestamp --rpc-url "$RPC")"
+  MID="$(cast call "$LASTCALL" "marketCount()(uint256)" --rpc-url "$RPC" | first)"
+  if send_as OPENER "$LASTCALL" "openMarket(uint64,uint8,uint32,uint32,uint64)" 0 0 6 1 "$((NOW + 7 * 86400))"; then
+    pass "open market (fallback, cast)" "market $MID: K=1 of N=6 within 7 days, thesis 0; contract path only"
+  else
+    fail "open market (fallback, cast)" "openMarket reverted"
+    finish
+    exit $?
+  fi
+fi
+CLOSES_AT="$(market_field 5)"
 
 # ---------------------------------------------------------------- 6. stakes
 stake_ok=1
@@ -267,12 +233,14 @@ else
 fi
 
 # ---------------------------------------------------------------- 7. close
-cast rpc evm_increaseTime 3601 --rpc-url "$RPC" >/dev/null
+# Local chain only: warp block time past closesAt (days of chain time pass in one call).
+TS0="$(cast block latest --field timestamp --rpc-url "$RPC")"
+cast rpc evm_increaseTime "$((CLOSES_AT - TS0 + 1))" --rpc-url "$RPC" >/dev/null
 cast rpc evm_mine --rpc-url "$RPC" >/dev/null
 if send_from "$ALICE" "$LASTCALL" "stake(uint256,bool,uint256)" "$MID" true "$(tok 1)" 2>/dev/null; then
   fail "warp past closesAt" "stake still accepted after close"
 else
-  pass "warp past closesAt" "stake after close reverts"
+  pass "warp past closesAt" "time warp of $(((CLOSES_AT - TS0 + 1) / 3600))h on the local chain; stake after close reverts"
 fi
 
 # ---------------------------------------------------------------- 8. propose
