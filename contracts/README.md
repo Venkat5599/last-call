@@ -59,7 +59,8 @@ This starts anvil on port 8545 if nothing is listening, funds the four wallets f
 Chain id 84532, RPC `https://sepolia.base.org`. Send some Base Sepolia ETH to the deployer, opener, agent and proposer addresses in `.env.addresses` first. A plain "Sepolia" send usually lands on Ethereum Sepolia, which is a different chain.
 
 ```sh
-make deploy-base-sepolia
+make deploy-base-sepolia   # from contracts/
+make deploy-sepolia        # from the repo root (checks the deployer balance first)
 ```
 
 The challenge window defaults to 2 hours there. Set `CHALLENGE_WINDOW` (seconds) to change it. The result goes to `deployments/84532.json`.
