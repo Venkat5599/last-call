@@ -16,8 +16,10 @@ Want to stake on the live chain? Add Base Sepolia (84532) to your wallet, open *
 
 ## Demo videos
 
-- **Product walkthrough** (2:18): the live markets on Base Sepolia, then a settled market and a caught wrong result on a local copy. Script and how it was made: [docs/DEMO-VIDEO.md](docs/DEMO-VIDEO.md).
-- **`make e2e`** (the full cycle on a local test chain, clock moved forward 7 days): open, stake, propose, answer hash match, payout. What it shows and how to reproduce it: [docs/E2E-VIDEO.md](docs/E2E-VIDEO.md).
+- **Product walkthrough** (3:00): the live markets on Base Sepolia, how it settles, then the full `make e2e` cycle on a local test chain (clock moved forward 7 days): open, stake, propose, answer hash match, payout. It ends on a settled market ("Check the answer" shows Match) and a wrong result caught by the verifier. Script and how it was made: [docs/DEMO-VIDEO.md](docs/DEMO-VIDEO.md).
+- **`make e2e` on its own** (0:42): the same cycle as a terminal replay with a LOCAL CHAIN banner on every frame. What it shows and how to reproduce it: [docs/E2E-VIDEO.md](docs/E2E-VIDEO.md).
+
+Both are narrated with a text-to-speech voice. Every number said is on screen or in the repo.
 
 ## Live
 
@@ -29,24 +31,26 @@ The landing and dashboard are static files on Vercel; the server and its jobs ru
 
 ## Live status
 
-Checked on 16 Dec 2026. "Verified" means a command in this README was run and passed.
+Checked on 16 Dec 2026, after the public deploy. "Verified" means a command in this README was run and passed.
 
 | Part | Built | Verified | Pending |
 |---|---|---|---|
-| Contracts (`contracts/`) | `LastCall.sol`, `TestToken.sol`, deploy script | `forge test` passes; deployed and exercised on local anvil by `make e2e`. Deployed to Base Sepolia (84532), 2 hour challenge window: LastCall [`0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC`](https://sepolia.basescan.org/address/0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC), TestToken [`0x285EE57A2aB854F19085C1d246240a9F3C81FDbd`](https://sepolia.basescan.org/address/0x285EE57A2aB854F19085C1d246240a9F3C81FDbd). Roles and constants read back on chain; source verified on Sourcify (exact match); `faucet()` and `approve` pass there | Markets opened on Base Sepolia by the server's opener |
-| Server (`server/`) | Centaur client, HTTP API, opener, estimate agent, proposer, challenge responder, replay | 96 unit tests pass; the 10 live Centaur checks pass with a key; on a local chain the server's own opener opened 3 markets on live theses, and `make e2e` saw the proposer propose from a fresh read and the served answer hash match the chain. Each answer records its chain id, contract, wall-clock `readAt` and the chain head at read time (`readBlock`). The challenge responder upholds a challenge when the stored answer is missing or does not hash to `answerHash`; `eth_getLogs` steps shrink on RPCs that cap the block range | Reason markets: the proposer can settle them, but the opener only opens Backers markets. No webhooks |
+| Contracts (`contracts/`) | `LastCall.sol`, `TestToken.sol`, deploy script | `forge test` passes; deployed and exercised on local anvil by `make e2e`. Deployed to Base Sepolia (84532), 2 hour challenge window: LastCall [`0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC`](https://sepolia.basescan.org/address/0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC), TestToken [`0x285EE57A2aB854F19085C1d246240a9F3C81FDbd`](https://sepolia.basescan.org/address/0x285EE57A2aB854F19085C1d246240a9F3C81FDbd). Roles and constants read back on chain; source verified on Sourcify (exact match). 114 tests, 100% line coverage of `LastCall.sol`; adversarial review in [contracts/AUDIT.md](contracts/AUDIT.md) | Not audited by an outside firm |
+| Server (`server/`) | Centaur client, HTTP API, opener, estimate agent, proposer, challenge responder, replay | 96 unit tests pass; the 10 live Centaur checks pass with a key; on a local chain the server's own opener opened 3 markets on live theses, and `make e2e` saw the proposer propose from a fresh read and the served answer hash match the chain. Each answer records its chain id, contract, wall-clock `readAt` and the chain head at read time (`readBlock`). The challenge responder upholds a challenge when the stored answer is missing or does not hash to `answerHash`; `eth_getLogs` steps shrink on RPCs that cap the block range | Reason markets are built (opener, estimate, watcher, proposer), but none open: in a sample of past theses only 1 of 79 seven-day windows ended proven wrong, so no window gives a fair 30% to 70% bet. The server says so in `/api/replay` instead of opening lopsided markets. Ends are found by polling, not webhooks |
 | Replay (`server/data/replay.json`) | 88 days, 54 live theses, fixed K = 1, 2, 3 over 1 to 30 days | Published at `GET /api/replay`. 5 of 15 (K, W) pairs have a usable base rate between 30% and 70%; the opener uses the shortest: at least 1 holder closes within 7 days, 46.4% of 317 past windows | Holders are counted among today's backers only, which can bias the rates. See [docs/RISKS.md](docs/RISKS.md) |
-| Dashboard (`dashboard/`) | Markets, market detail, results, how it settles, wallet | Typecheck, tests and production build pass | Checked through the public URL on Base Sepolia. QA bugs D-01 to D-08 fixed (see QA.md) |
-| Landing (`web/`) | Static page | Served by `make dev` and `make preview` | |
+| Dashboard (`dashboard/`) | Markets, market detail, results, how it settles, wallet | 109 tests, typecheck and production build pass; checked through the public URL on Base Sepolia; QA bugs D-01 to D-08 fixed | |
+| Verifier (`verifier/`) | Independent CLI anyone can run with their own Centaur key | 44 tests; on a local chain it agreed with an honest proposal and caught and challenged two wrong ones, and both markets were refunded | Needs a funded wallet of your own to challenge on Base Sepolia |
+| Landing (`web/`) | Static page | Live on Vercel; checked at 4 widths with no console errors | |
 | End to end | `scripts/e2e.sh` | 15 passed, 0 failed, 0 skipped: the server's own opener opened a market on a live thesis, and the chain clock was moved forward 7 days on the local chain so it could settle | |
 | Integration QA | [docs/QA.md](docs/QA.md): every API route, server job, contract path, dashboard page and the landing on one local chain | Done. Server, web and root bugs (S-01, S-02, W-01, R-01) fixed and re-tested; contracts had none | |
 | CI | `.github/workflows/ci.yml` | Runs on every push to GitHub (badge at the top) | |
-| Hosting | Vercel (landing, dashboard, `/api` rewrite) and a Docker container on a VPS (server and jobs): `scripts/deploy-vercel.sh`, `scripts/deploy-vps.sh` | Through the public URL: landing and `/app/` load, `/api/health` returns `ok: true` on chain 84532, the server's opener opened markets 0, 1 and 2 on Base Sepolia, and market detail renders | No proposal yet: the first markets close on 23 Dec 2026, so "Check the answer" has nothing to show until then |
+| Hosting | Vercel (landing, dashboard, `/api` rewrite) and a Docker container on a VPS (server and jobs): `scripts/deploy-vercel.sh`, `scripts/deploy-vps.sh` | Through the public URL: landing and `/app/` load, `/api/health` returns `ok: true` on chain 84532, the server's opener has opened Backers markets on Base Sepolia from live theses, and market detail renders | No live market has settled yet: the first close on 23 Dec 2026. Until then the settle step is shown on a local chain (`make e2e`, `make demo`) |
 
 ## Contents
 - [Judge path](#judge-path-3-steps-about-3-minutes)
 - [Demo videos](#demo-videos)
 - [Live](#live)
+- [Live status](#live-status)
 - [The idea](#the-idea)
 - [Two kinds of market](#two-kinds-of-market)
 - [Why it needs Centaur](#why-it-needs-centaur)
@@ -57,6 +61,7 @@ Checked on 16 Dec 2026. "Verified" means a command in this README was run and pa
 - [What it is not](#what-it-is-not)
 - [Quick start](#quick-start)
 - [Run the tests](#run-the-tests)
+- [Run your own verifier](#run-your-own-verifier)
 - [Deploy](#deploy)
 - [Project layout](#project-layout)
 - [Configuration](#configuration)
@@ -78,9 +83,9 @@ Nobody at Last Call decides who won. The trader wrote the "wrong if" line, the b
 | Market | The question | Settles from | Runs for |
 |---|---|---|---|
 | **Backers** | "Will at least 1 of the 19 holders close their position within 7 days?" | Which of the holders at open still hold a position on the call's side at close, read from Centaur | About a week (1 to 4 weeks) |
-| **Reason** | "Will this reason be proven wrong before its time frame ends?" | Centaur's verdict on the thesis, with its cited sources | Days to weeks |
+| **Reason** | "Will this reason be proven wrong within N days?" | How Centaur ended the thesis (proven wrong, played out, expired), read by polling | 7 to 30 days |
 
-Backers markets are the main product. Only someone with Centaur's backer holdings can settle them. The question is always "at least K of the N holders within W". K and W come from a replay of the last 88 days: the server only uses a pair whose past rate was between 30% and 70%, and takes the shortest such window. Today that is K = 1 within 7 days, which came true in 46.4% of 317 past windows. That rate counts only traders who still back the call today, so it can be biased. Reason markets are the second product.
+Backers markets are the main product. Only someone with Centaur's backer holdings can settle them. The question is always "at least K of the N holders within W". K and W come from a replay of the last 88 days: the server only uses a pair whose past rate was between 30% and 70%, and takes the shortest such window. Today that is K = 1 within 7 days, which came true in 46.4% of 317 past windows. That rate counts only traders who still back the call today, so it can be biased. Reason markets are the second product. They are built, but none open today, because the history gives no fair window (see Live status).
 
 ## Why it needs Centaur
 
@@ -90,7 +95,7 @@ Backers markets are the main product. Only someone with Centaur's backer holding
 | A count of who is still in | `backers.total` and `backers.items[].holding` per thesis | No way to settle a Backers market |
 | A rule fixed before anyone stakes | The thesis's `wrongIf` line and its time frame | A rule we would have to invent |
 | A neutral ending | The thesis verdict (proven wrong, played out, expired) with citations | Our own judgement, which no one should trust |
-| A push the moment a reason ends | `thesis.ended` webhooks | Polling every thesis |
+| A way to know a reason ended | The thesis `status` and `end` (`at`, `reason`), read every 10 minutes | No settlement source for Reason markets |
 
 Remove Centaur and there is nothing to bet on and nothing to settle with.
 
@@ -208,7 +213,11 @@ make deploy-sepolia-check   # balances and a gas simulation, never sends
 make deploy-sepolia         # deploys if the deployer is funded
 ```
 
-The script uses the keys in `contracts/.env`, RPC `https://sepolia.base.org` and a 7,200 second (2 hour) challenge window. If the deployer is unfunded it stops with exit code 2 and prints the deployer address and the amount to send. On success it writes `contracts/deployments/84532.json`. Then run the server with `CHAIN_ID=84532 RPC_URL=https://sepolia.base.org`.
+The script uses the keys in `contracts/.env`, RPC `https://sepolia.base.org` and a 7,200 second (2 hour) challenge window. If the deployer is unfunded it stops with exit code 2 and prints the deployer address and the amount to send. On success it writes `contracts/deployments/84532.json`. Then run the server with `CHAIN_ID=84532 RPC_URL=https://sepolia.base.org`. That RPC caps `eth_getLogs` at 200 blocks; the server halves its step on the error by itself, or set `LOGS_BLOCK_RANGE=200` (the live server uses `https://base-sepolia-rpc.publicnode.com`, which takes 9,000).
+
+**Public hosting.** `scripts/deploy-vps.sh` builds the server image and runs it in Docker behind Caddy; `scripts/deploy-vercel.sh` puts the landing and the dashboard on Vercel with `/api/*` rewritten to it. Details: [docs/OPERATIONS.md](docs/OPERATIONS.md#hosting).
+
+**Clickable local demo.** `make demo` builds a local copy with open, settled and reversed markets from live Centaur data; `make demo-stop` stops it. See [docs/DEMO.md](docs/DEMO.md).
 
 **One origin (preview or a host).**
 
@@ -227,8 +236,9 @@ server/      Node API and jobs: Centaur client, opener, agent, proposer, respond
 dashboard/   The app (Vite, React), served under /app/
 verifier/    Independent watchtower CLI: re-checks every proposal with your own key, can challenge
 web/         Static landing page
-scripts/     dev.sh, e2e.sh, serve.mjs, deploy-base-sepolia.sh, check-links.sh
-docs/        Build spec, design, settlement rules, risks, operations, testing
+scripts/     dev.sh, e2e.sh, demo-prep.sh, serve.mjs, deploy-base-sepolia.sh, deploy-vps.sh, deploy-vercel.sh, check-links.sh
+ops/         vercel.json template (static site plus the /api rewrite)
+docs/        Build spec, design, settlement rules, risks, operations, testing, QA, verifier, demo videos
 ```
 
 ## Configuration
@@ -249,9 +259,9 @@ The Centaur key is read only by the server. The server reads the role keys from 
 - Keys live only in gitignored `.env` files. Nothing in git holds a key, and the scripts never print one. The end-to-end script uses anvil impersonation, so it reads no key at all.
 - The browser never sees the Centaur key. The dashboard talks to the server's `/api`, never to Centaur.
 - Each role key can do one job: the agent key can only post estimates; the opener key can only open markets; the proposer key proposes and answers challenges; the owner can pause. None of them can move stakes.
-- The proposer is a point of trust. The answer hash on chain and the challenge window make a wrong result visible and reversible, but the fresh read comes from the same server. See [docs/RISKS.md](docs/RISKS.md).
+- The proposer is a point of trust. Three things limit it: the answer hash on chain lets anyone check the stored answer; a challenge is upheld when that answer is missing or does not match; and the [verifier](#run-your-own-verifier) re-derives every result with someone else's Centaur key and challenges a wrong one. It still trusts Centaur's data. See [docs/RISKS.md](docs/RISKS.md).
 - No links to X anywhere: not in the UI, docs or API output. The server and the dashboard both drop such citations. `make check-links` (also in CI) fails on any such link in shipped content.
-- The contracts have tests and a fuzz test, not an outside audit.
+- The contracts have 114 tests, fuzz tests and an adversarial review ([contracts/AUDIT.md](contracts/AUDIT.md)); 4 findings were fixed, including a timeout so stakes can never be locked. There is no outside audit.
 
 ## Troubleshooting
 
@@ -278,6 +288,9 @@ The Centaur key is read only by the server. The server reads the role keys from 
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Jobs and schedules, Centaur outages, pausing, answering a challenge by hand |
 | [docs/TESTING.md](docs/TESTING.md) | What each test suite covers and how to run it |
 | [docs/VERIFIER.md](docs/VERIFIER.md) | The independent verifier: how to run it, what it can and cannot catch |
+| [docs/QA.md](docs/QA.md) | Integration QA findings and the commit that fixed each |
+| [docs/DEMO.md](docs/DEMO.md), [docs/DEMO-VIDEO.md](docs/DEMO-VIDEO.md), [docs/E2E-VIDEO.md](docs/E2E-VIDEO.md) | The local demo, and the scripts of both videos |
+| [contracts/AUDIT.md](contracts/AUDIT.md) | Adversarial review of the contracts: findings and fixes |
 | [contracts/README.md](contracts/README.md) | Contract rules, wallets and deploy details |
 
 ## License
