@@ -311,3 +311,206 @@ Markets on social-media claims are not new. Others have built "tag a bot on a po
 - **Odds set from history.** Each Backers question is sized so it came true 30% to 70% of the time in the past 88 days. Results take about a week, not hours.
 
 What it is not: a trading app (it never buys or sells the asset), advice (the estimate shows what the agent read, the pool shows what stakers think), or a judge (Centaur's record decides, and anyone can check it).
+
+## Run it yourself
+
+You need [Foundry](https://getfoundry.sh) (`anvil`, `cast`, `forge`), Node 22 or newer, python3 and curl. macOS and Linux both work.
+
+```sh
+make -C contracts wallets                     # once: four role wallets in contracts/.env (gitignored)
+cp -n server/.env.example server/.env.local   # then put your Centaur key in it
+make dev                                      # anvil, contracts, API, dashboard, landing
+make e2e                                      # a full market cycle on a throwaway chain, about a minute
+```
+
+`make dev` starts anvil on 8545, deploys the contracts if they are missing, starts the API on 8787, the dashboard on 5173 and the landing on 8080, then prints the URLs. The first run installs npm packages. Ctrl-C stops everything it started. A taken port is not fatal: it moves to the next free one and prints it.
+
+| Open | URL |
+|---|---|
+| Landing | http://localhost:8080/ |
+| App | http://localhost:5173/app/ (http://localhost:8080/app/ redirects there) |
+| API | http://localhost:8787/api/health |
+
+To stake from a browser wallet, add a network with RPC `http://127.0.0.1:8545` and chain id 31337, then use the faucet on the Wallet page. The opener runs a few seconds after the API starts and opens up to 3 Backers markets on live theses; they close in 7 days. `make e2e` moves the local chain's clock forward so you can see one settle. `make demo` builds a clickable local copy with open, settled and reversed markets from live Centaur data ([docs/DEMO.md](docs/DEMO.md)); `make demo-stop` stops it.
+
+## Run your own verifier
+
+The proposer is one key, and it also answers challenges. You do not have to trust it. `verifier/` checks every proposal with your own Centaur key: it fetches the stored answer, checks its hash against the chain, works out the outcome again from Centaur (Backers: who held at close, rebuilt from events and open positions; Reason: how the thesis ended), and with `--challenge` and your own funded wallet it challenges a wrong result inside the window. It is a dry run by default.
+
+```bash
+cd verifier && npm ci && cd ..
+CENTAUR_API_KEY=your-own-key npx tsx verifier/src/cli.ts check \
+  --rpc https://sepolia.base.org --deployment contracts/deployments/84532.json --api https://your-last-call-host
+# keep watching and act: add VERIFIER_PRIVATE_KEY=0x... and use `watch --interval-min 5 --challenge`
+```
+
+It still trusts Centaur's data; it removes trust in our proposer. `./verifier/scripts/demo-local.sh` shows it agreeing with an honest proposal and catching and challenging two wrong ones on a local chain. What it can and cannot catch: [docs/VERIFIER.md](docs/VERIFIER.md#what-it-can-catch-and-what-it-cannot).
+
+## Reference
+
+<details>
+<summary><b>Configuration</b>: which file holds which variable</summary>
+
+Every variable name is listed in [.env.example](.env.example), grouped by the file that holds it. Values never go in that file.
+
+| File (gitignored) | Holds |
+|---|---|
+| `contracts/.env` | `DEPLOYER_PRIVATE_KEY`, `OPENER_PRIVATE_KEY`, `AGENT_PRIVATE_KEY`, `PROPOSER_PRIVATE_KEY` |
+| `contracts/.env.addresses` | `DEPLOYER`, `OPENER`, `AGENT`, `PROPOSER`, `OWNER` |
+| `server/.env.local` | `CENTAUR_API_KEY` and the server settings (`PORT`, `RPC_URL`, `CHAIN_ID`, `PUBLIC_BASE_URL`, `DASHBOARD_ORIGIN`, `JOBS`, job intervals, `LOGS_BLOCK_RANGE`) |
+| `dashboard/.env.local` | `VITE_API_BASE` (public, compiled into the app) |
+
+The Centaur key is read only by the server. The server reads the role keys from `contracts/.env` at runtime and never copies them.
+
+| Contract constant | Value |
+|---|---|
+| `MAX_STAKE_PER_WALLET` | 100 test tokens per market |
+| `MAX_POOL` | 5,000 test tokens per market |
+| `CHALLENGE_BOND` | 10 test tokens |
+| `FEE_BPS` | 200 (2% of the losing side, funds challenge rewards) |
+| `RESOLVE_TIMEOUT` | 7 days |
+| `CHALLENGE_WINDOW` | 7,200 s on Base Sepolia, 120 s on a local chain (max 30 days) |
+
+</details>
+
+<details>
+<summary><b>Full command reference</b></summary>
+
+| What | Command |
+|---|---|
+| Everything local, one command | `make dev` |
+| One origin: landing, `/app` and `/api` on 8080 | `make preview` |
+| Clickable local demo, then stop it | `make demo`, `make demo-stop` |
+| End to end on a throwaway chain (ports 8645, 8887, `.e2e/`) | `make e2e` |
+| Contracts | `make test-contracts` |
+| Server unit tests (no network) | `make test-server` |
+| Server live checks against Centaur (needs the key) | `make test-server-live` |
+| Dashboard typecheck and tests | `make test-dashboard` |
+| All three offline suites | `make test` |
+| Verifier tests | `cd verifier && npm test` |
+| No X links, no personal names | `make check-links` |
+| Shell scripts | `make lint-scripts` |
+| Deploy to anvil on 8545 | `make deploy-local` |
+| Base Sepolia: check, then deploy | `make deploy-sepolia-check`, `make deploy-sepolia` |
+
+`make e2e` uses its own ports and data dir, so it runs next to `make dev`. Each step prints PASS, FAIL or SKIP. What each suite covers: [docs/TESTING.md](docs/TESTING.md).
+
+</details>
+
+<details>
+<summary><b>Deploy</b>: local chain, Base Sepolia, public hosting, one origin</summary>
+
+**Local chain.** `make deploy-local` deploys to anvil on 8545 with a 120 second challenge window and writes `contracts/deployments/31337.json`. `make dev` does this for you.
+
+**Base Sepolia (chain 84532).**
+
+```sh
+make deploy-sepolia-check   # balances and a gas simulation, never sends
+make deploy-sepolia         # deploys if the deployer is funded
+```
+
+The script uses the keys in `contracts/.env`, RPC `https://sepolia.base.org` and a 7,200 second (2 hour) challenge window. If the deployer is unfunded it stops with exit code 2 and prints the deployer address and the amount to send. On success it writes `contracts/deployments/84532.json`. Then run the server with `CHAIN_ID=84532 RPC_URL=https://sepolia.base.org`. That RPC caps `eth_getLogs` at 200 blocks; the server halves its step on the error by itself, or set `LOGS_BLOCK_RANGE=200`. The live server uses `https://base-sepolia-rpc.publicnode.com`, which takes 9,000.
+
+**Public hosting.** `scripts/deploy-vps.sh` builds the server image and runs it in Docker behind Caddy. `scripts/deploy-vercel.sh` puts the landing and the dashboard on Vercel with `/api/*` rewritten to the server. Details: [docs/OPERATIONS.md](docs/OPERATIONS.md#hosting).
+
+**One origin (preview or your own host).**
+
+```sh
+npm --prefix server run dev   # the API on 8787, in another terminal
+make preview                  # builds the dashboard, serves http://localhost:8080
+```
+
+`scripts/serve.mjs` has no dependencies. It serves `web/` at `/`, `dashboard/dist` at `/app/` (unknown paths fall back to the app's `index.html`) and proxies `/api/*` to the server. The dashboard is built with an empty `VITE_API_BASE`, so it calls `/api` on its own origin. On a host, run the server and `HOST=0.0.0.0 PORT=<port> node scripts/serve.mjs` behind TLS, and set `PUBLIC_BASE_URL` on the server to the public origin so answer links point at it. Set `PUBLIC_SITE_URL=https://<your-host>` for `serve.mjs` too: link-preview scrapers need an absolute `og:image`, so when it is set the landing HTML is served with `og:image` rewritten to `https://<your-host>/og.png` and an `og:url` for the page. Unset, `web/` is served byte for byte. Open the landing through a server, not as `web/index.html` from disk: its `/app/` links need the single origin.
+
+</details>
+
+<details>
+<summary><b>Troubleshooting</b></summary>
+
+| Symptom | Fix |
+|---|---|
+| `contracts/.env missing` | Run `make -C contracts wallets` once. |
+| `forge: command not found` | Install Foundry. The scripts add `~/.foundry/bin` to `PATH` themselves. |
+| Dashboard says "not answering", log mentions another Vite dev process | Vite 8 allows one dev server per project unless `--bypass-lock` is passed. `make dev` detects a live Vite dev server for `dashboard/` and passes it itself. Force it with `DASH_BYPASS_LOCK=1 make dev`, or turn detection off with `DASH_BYPASS_LOCK=0`. |
+| A port is in use | `make dev` moves to the next free port and prints which (an EVM node with chain id 31337 already on `ANVIL_PORT` is reused). Choose ports with `ANVIL_PORT`, `API_PORT`, `DASH_PORT` or `WEB_PORT`; `E2E_ANVIL_PORT` or `E2E_API_PORT` for `make e2e`. |
+| The app shows no markets | The opener needs `server/data/replay.json`, a Centaur key and live theses with at least 6 holders. Check `.dev/server.log` for `opener:` lines. |
+| `GET /api/health` reports `centaur: "error"` | The key is missing or wrong in `server/.env.local`, or Centaur is down. What the jobs do then: [docs/OPERATIONS.md](docs/OPERATIONS.md#when-centaur-is-down). |
+| Wallet transactions fail after restarting anvil | A restarted anvil is a new chain. `make dev` redeploys; reset the account's nonce in the wallet. |
+| `/app/` returns "dashboard not built" in preview | Run `make build` (or `make preview`, which builds first). |
+| `make deploy-sepolia` stops with NOT FUNDED | Send Base Sepolia ETH (chain 84532, not Ethereum Sepolia) to the printed deployer address. |
+
+</details>
+
+## Limitations
+
+- **No live market has settled yet.** The first live close is 23 Dec 2026. Until then the settle, challenge and payout steps are shown on a local chain (`make e2e`, `make demo`, the demo video), with the clock moved forward 7 days.
+- **Reason markets are built but none open.** Only 1 of 79 seven-day windows ended proven wrong, and no 7, 14 or 30 day row reaches 30%. If one ever opens, a thesis can end days before close while staking is still open; the watcher flags it within 10 minutes and the page warns, but nothing on chain closes early.
+- **The proposer is a point of trust.** The answer hash, the challenge window and the verifier make a wrong result visible and reversible, but the proposer key also answers challenges. If it stays silent, `expire` refunds everyone after 7 days.
+- **Centaur's data is trusted.** Neither the server nor the verifier can catch wrong data at the source.
+- **K = 1 is a weak question.** One trader closing for any reason settles it. Bigger K only reaches the band at 14 or 30 days, and the 30-day rows rest on 53 windows.
+- **The replay is small and biased.** 54 theses; holders are counted among today's backers only, which likely understates how often holders leave, and windows of one thesis are not independent.
+- **Thin pools, test tokens.** No real money at any stage, and 0 tokens are staked on the live markets so far.
+- **Results arrive by polling, not webhooks.** Thesis ends are read every 10 minutes.
+- **No outside audit.** The contract review is our own.
+
+Every open question and how it was measured: [docs/RISKS.md](docs/RISKS.md).
+
+## Security
+
+- Keys live only in gitignored `.env` files. Nothing in git holds a key, and the scripts never print one. `make e2e` uses anvil impersonation, so it reads no key at all. On the VPS the role keys move to a tmpfs file and are unset before node starts.
+- The browser never sees the Centaur key. The dashboard talks to the server's `/api`, never to Centaur.
+- Each role key does one job: the agent posts estimates, the opener opens markets, the proposer proposes and answers challenges, the owner can pause. None of them can move a stake.
+- The proposer is limited three ways: the answer hash lets anyone check the stored answer; a challenge is upheld when that answer is missing or does not match; and the [verifier](#run-your-own-verifier) re-derives every result with someone else's key and challenges a wrong one.
+- No links to X in the app, API or docs, except the published demo post in this README. The server and the dashboard both drop such citations, and `make check-links` fails CI on any other X link in shipped content; it allows that one exact URL and nothing else.
+- The contracts have 114 tests, fuzz tests and an adversarial review ([contracts/AUDIT.md](contracts/AUDIT.md)). Four findings were fixed, including a timeout so stakes can never be locked. There is no outside audit.
+
+Found a problem? Open an issue on this repository. Do not post a working exploit against the live contract in public; describe the class of bug and we will follow up.
+
+## Project layout
+
+```
+contracts/   Foundry: LastCall.sol, TestToken.sol, 114 tests, deploy script, ABIs, deployments/, AUDIT.md
+server/      Node API and jobs: Centaur client, opener, estimate agent, proposer, responder, replay (96 tests)
+dashboard/   The app (Vite, React), served under /app/ (109 tests)
+verifier/    Independent watchtower CLI: re-checks every proposal with your own key, can challenge (44 tests)
+web/         Static landing page
+scripts/     dev.sh, e2e.sh, demo-prep.sh, serve.mjs, deploy-base-sepolia.sh, deploy-vps.sh, deploy-vercel.sh, check-links.sh
+ops/         vercel.json template (static site plus the /api rewrite)
+docs/        Build spec, design, settlement rules, risks, operations, testing, QA, verifier, demo videos
+docs/media/  The demo videos, the poster frame and the live screenshots
+```
+
+## Tests
+
+Counts come from the runners: `forge test --json` grouped by file, and the Vitest JSON reporter for the three TypeScript suites. Every test passes.
+
+| Suite | Runner | Files | Tests |
+|---|---|---|---|
+| Contracts | `forge test` | `contracts/test/LastCall.t.sol` (83), `LastCallAudit.t.sol` (19), `TestToken.t.sol` (12) | 114 |
+| Server unit | Vitest | 11 files in `server/test/` | 96 |
+| Dashboard | Vitest | 10 files in `dashboard/tests/` | 109 |
+| Verifier | Vitest | 4 files in `verifier/test/` | 44 |
+| **Total** | | | **363** |
+
+Not in the badge: the 10 live Centaur checks in `server/test/live/` (they need a key and never run in CI), and the 15 steps of `make e2e`, which runs the real server against a local chain and live Centaur data. What each suite covers: [docs/TESTING.md](docs/TESTING.md).
+
+## Docs
+
+| File | What is in it |
+|---|---|
+| [docs/BUILD.md](docs/BUILD.md) | The interface the code follows: contract, API, jobs, dashboard pages |
+| [docs/DESIGN.md](docs/DESIGN.md) | Parts, data flow, the contract, the pricing agent |
+| [docs/SETTLEMENT.md](docs/SETTLEMENT.md) | Both market types, every outcome, the challenge window, refunds |
+| [docs/RISKS.md](docs/RISKS.md) | Open questions, known weaknesses and the measured replay result |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Hosting, jobs and schedules, Centaur outages, pausing, answering a challenge by hand |
+| [docs/TESTING.md](docs/TESTING.md) | What each test suite covers and how to run it |
+| [docs/VERIFIER.md](docs/VERIFIER.md) | The independent verifier: how to run it, what it can and cannot catch |
+| [docs/QA.md](docs/QA.md) | Integration QA findings and the commit that fixed each |
+| [docs/DEMO.md](docs/DEMO.md) | The clickable local demo |
+| [docs/DEMO-VIDEO.md](docs/DEMO-VIDEO.md), [docs/E2E-VIDEO.md](docs/E2E-VIDEO.md) | The scripts of both videos and how they were made |
+| [contracts/AUDIT.md](contracts/AUDIT.md) | Adversarial review of the contracts: findings and fixes |
+| [contracts/README.md](contracts/README.md) | Contract rules, wallets and deploy details |
+
+## License
+
+MIT. See [LICENSE](LICENSE). The dashboard's UI template keeps its own MIT notice in [dashboard/LICENSE-template](dashboard/LICENSE-template).
