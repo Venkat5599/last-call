@@ -46,6 +46,17 @@ Runs on its own ports (anvil 8645, API 8887) and data dir (`.e2e/`), so it can r
 
 Last run (16 Dec 2026, local, after the QA fixes): 14 passed, 0 failed, 0 skipped. The server's opener opened thesis 7237 with K = 1 of N = 19 within 7 days (base rate 46.4%, n = 317); after the time warp of 167 h it proposed `No` with 0 of 19 opening holders closed. The served answer hashed to the chain and recorded `readBlock` 17 at chain time 2026-12-23T06:31:03Z, a week ahead of its wall-clock `readAt`, which is the time-warp case S-02 in [QA.md](QA.md) is about.
 
+## Results after the last gaps (16 Dec 2026)
+
+| Check | Result |
+|---|---|
+| `make test-server` | 11 files, 96 tests passed (new: responder upholds on a missing or mismatched stored answer; `eth_getLogs` step halves on 413 / range errors); `npm run typecheck` clean |
+| `make test-server-live` | 10 of 10 live Centaur checks passed |
+| `make test-dashboard` + `VITE_API_BASE= npm run build` | typecheck clean, 12 files, 109 tests passed (new: thesis-ended warning and wrongIf on Reason markets); build ok |
+| `cd verifier && npm test` | 4 files, 44 tests passed (new: Reason rule parity with `server/src/core/reason.ts`, no drift); typecheck clean |
+| `make e2e` | 15 passed, 0 failed, 0 skipped |
+| `make check-links` | ok: no links to X, no personal names |
+
 ## Results after the QA fixes (16 Dec 2026)
 
 | Check | Result |
