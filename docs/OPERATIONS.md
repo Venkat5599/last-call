@@ -15,6 +15,44 @@ How the running system behaves, and what an operator does when something goes wr
 
 On a public host, set `PUBLIC_SITE_URL` (for example `https://lastcall.example`) for `serve.mjs`. Landing HTML pages are then served with `og:image` (and `twitter:image`, if present) rewritten from `/og.png` to `https://lastcall.example/og.png`, and with an `og:url` for the page, because most link-preview scrapers ignore relative image URLs. Nothing else in the HTML changes, and the files in `web/` are not edited. Without `PUBLIC_SITE_URL` the HTML is served byte for byte. Check: `curl -s https://lastcall.example/ | grep -o 'og:image" content="[^"]*"'`.
 
+## Hosting
+
+The public deploy is split in two.
+
+| Part | Where | URL |
+|---|---|---|
+| Landing (`web/`) and dashboard (`dashboard/dist` at `/app/`) | Vercel, project `last-call`, static files only | https://last-call-delta-seven.vercel.app |
+| API server and jobs (`server/`) | Docker container `lastcall-api` on a VPS, behind Caddy (HTTPS) | https://lastcall-api.187-127-137-136.sslip.io |
+
+Vercel rewrites `/api/*` to the API host, so the dashboard calls `/api` on its own origin (it is built with an empty `VITE_API_BASE`). `/app` redirects to `/app/`, and any `/app/<path>` without a file extension falls back to `/app/index.html`. The rules are in [ops/vercel.json.template](../ops/vercel.json.template).
+
+**Server (VPS).** `scripts/deploy-vps.sh` builds the image from `server/Dockerfile` for linux/amd64 (code from the last commit, plus `contracts/abi/*.json` and `contracts/deployments/84532.json` baked in), streams it to the VPS with `docker save | ssh docker load`, writes `/etc/lastcall/lastcall.env` and restarts the container:
+
+```sh
+DASHBOARD_ORIGIN=https://last-call-delta-seven.vercel.app scripts/deploy-vps.sh             # build, ship, restart
+DASHBOARD_ORIGIN=https://last-call-delta-seven.vercel.app scripts/deploy-vps.sh --no-build  # env change only
+```
+
+- Container: `lastcall-api`, `--restart unless-stopped`, published on `127.0.0.1:8810` only, runs as the `node` user.
+- State: named volume `lastcall-data` at `/app/server/data` (`markets/`, `estimates/`, `answers/`, `state/`). The committed `replay.json` is copied in from the image on every start. Back up the volume: `docker run --rm -v lastcall-data:/d -v "$PWD":/b busybox tar czf /b/lastcall-data.tgz -C /d .`
+- Secrets: `/etc/lastcall/lastcall.env` (root, 0600) holds `CENTAUR_API_KEY` and `OPENER_PRIVATE_KEY`, `AGENT_PRIVATE_KEY`, `PROPOSER_PRIVATE_KEY`, piped over ssh from `server/.env.local` and `contracts/.env`, never printed. The entrypoint moves the role keys into a dotenv file on a tmpfs (`/run/lastcall`) for `CONTRACTS_ENV_FILE` and unsets them before node starts.
+- Other settings in the same file: `CHAIN_ID=84532`, `RPC_URL=https://base-sepolia-rpc.publicnode.com` (not `https://sepolia.base.org`: it caps `eth_getLogs` at 200 blocks and the server reads events in 9,000-block steps, so the chain view never syncs there), `DEPLOYMENT_FILE=/app/contracts/deployments/84532.json`, `PUBLIC_BASE_URL=https://lastcall-api.187-127-137-136.sslip.io`, `DASHBOARD_ORIGIN=<the Vercel URL>`.
+- Caddy: one site block, added once by the script (backup at `/etc/caddy/Caddyfile.bak.lastcall-<date>`, `caddy validate`, then `systemctl reload caddy`):
+  ```
+  lastcall-api.187-127-137-136.sslip.io {
+  	reverse_proxy 127.0.0.1:8810
+  }
+  ```
+- Checks on the VPS: `docker ps --filter name=lastcall-api`, `docker logs --tail 50 lastcall-api`, `curl -s 127.0.0.1:8810/api/health`.
+
+**Site (Vercel).** `scripts/deploy-vercel.sh` builds the dashboard, assembles `web/*` and `dashboard/dist/*` (under `app/`) with `vercel.json` in `$TMPDIR/lc-vercel`, and runs `vercel deploy --prod --yes` there. The folder is not a git checkout, so the project has no repo connection. It rewrites `og:image` and `og:url` to absolute URLs on the production alias in the uploaded copy only (the same rewrite `scripts/serve.mjs` does with `PUBLIC_SITE_URL`):
+
+```sh
+PUBLIC_SITE_URL=https://last-call-delta-seven.vercel.app scripts/deploy-vercel.sh
+```
+
+Check: `curl -s https://last-call-delta-seven.vercel.app/api/health` returns the server's JSON with `"chainId":84532`.
+
 ## Jobs
 
 All jobs live in the server process (`server/src/main.ts`). Each run is skipped if the previous one is still going.

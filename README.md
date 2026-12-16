@@ -4,6 +4,14 @@
 
 Test tokens only. No real money at any stage.
 
+## Live
+
+- **Site:** https://last-call-delta-seven.vercel.app (landing), https://last-call-delta-seven.vercel.app/app/ (dashboard)
+- **API:** https://lastcall-api.187-127-137-136.sslip.io (for example [`/api/health`](https://lastcall-api.187-127-137-136.sslip.io/api/health)); the site also serves it at `/api/*`
+- **Chain:** Base Sepolia (84532), LastCall `0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC` ([contracts/deployments/84532.json](contracts/deployments/84532.json))
+
+The landing and dashboard are static files on Vercel; the server and its jobs run in Docker on a VPS behind Caddy. How to redeploy either: [docs/OPERATIONS.md](docs/OPERATIONS.md#hosting).
+
 ## Live status
 
 Checked on 16 Dec 2026. "Verified" means a command in this README was run and passed.
@@ -18,9 +26,10 @@ Checked on 16 Dec 2026. "Verified" means a command in this README was run and pa
 | End to end | `scripts/e2e.sh` | 14 passed, 0 failed, 0 skipped: the server's own opener opened a market on a live thesis, and the chain clock was moved forward 7 days on the local chain so it could settle | |
 | Integration QA | [docs/QA.md](docs/QA.md): every API route, server job, contract path, dashboard page and the landing on one local chain | Done. Server, web and root bugs (S-01, S-02, W-01, R-01) fixed and re-tested; contracts had none | Dashboard bugs D-01 to D-08, see the Status section of QA.md |
 | CI | `.github/workflows/ci.yml` | Each job's commands pass locally | Not yet run on GitHub |
-| Hosting | `scripts/serve.mjs` serves everything on one origin; `PUBLIC_SITE_URL` makes `og:image` absolute | `make preview` checked locally (`/`, `/app/`, `/api/health` all 200) | No public host yet |
+| Hosting | Vercel (landing, dashboard, `/api` rewrite) and a Docker container on a VPS (server and jobs): `scripts/deploy-vercel.sh`, `scripts/deploy-vps.sh` | Through the public URL: landing and `/app/` load, `/api/health` returns `ok: true` on chain 84532, the server's opener opened markets 0, 1 and 2 on Base Sepolia, and market detail renders | No proposal yet: the first markets close on 23 Dec 2026, so "Check the answer" has nothing to show until then |
 
 ## Contents
+- [Live](#live)
 - [The idea](#the-idea)
 - [Two kinds of market](#two-kinds-of-market)
 - [Why it needs Centaur](#why-it-needs-centaur)
