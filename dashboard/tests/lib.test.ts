@@ -4,8 +4,8 @@ import { parseUnits, type AbiFunction } from "viem"
 import { cleanDetail, domainOf, isBlockedLink } from "@/lib/api"
 import { lastCallAbi, lastCallFullAbi, tokenAbi, tokenFullAbi } from "@/lib/abi"
 import { duration, parseAmount, poolToUnits, tokens } from "@/lib/format"
-import { normaliseReplay } from "@/lib/replay"
-import { detail, replayBody } from "./fixtures"
+import { normaliseReplay, windowLabel } from "@/lib/replay"
+import { detail, replayBody, replayBodyOld } from "./fixtures"
 
 describe("links", () => {
   it("blocks x.com and twitter.com, including subdomains", () => {
@@ -40,25 +40,61 @@ describe("formats", () => {
     expect(duration(3 * 3600_000 + 5 * 60_000)).toBe("3 h 5 min")
     expect(duration(-5)).toBe("0 s")
     expect(duration(3600_000)).toBe("1 h")
+    expect(duration(6 * 86400_000 + 4 * 3600_000 + 59 * 60_000)).toBe("6 days 4 h")
+    expect(duration(86400_000 + 30 * 60_000)).toBe("1 day")
+    expect(duration(30 * 86400_000)).toBe("30 days")
   })
 })
 
 describe("replay", () => {
-  it("reads the server's ReplayFile and marks small samples unusable", () => {
+  it("reads the fixed-K main table, the share-based secondary table and the survivorship note", () => {
     const r = normaliseReplay(replayBody)
     expect(r.generatedAt).toBe(replayBody.generatedAt)
-    expect(r.rows.map((x) => [x.share, x.windowHours, x.usable])).toEqual([
-      ["1/4", 24, false],
-      ["1/2", 24, false],
-      ["1/3", 72, true],
+    expect(r.main.question).toBe(replayBody.question)
+    expect(r.main.rows.map((x) => [x.by, x.k, x.windowHours, x.usable])).toEqual([
+      ["k", "1", 168, true],
+      ["k", "2", 336, true],
+      ["k", "3", 720, false],
     ])
-    expect(r.rows[2].yesCount).toBe(23)
+    expect(r.main.rows[0]).toMatchObject({ yesPct: 47.6, sample: 319, yesCount: 152 })
+    expect(r.secondary?.rows.map((x) => [x.by, x.k, x.windowHours])).toEqual([
+      ["share", "1/4", 24],
+      ["share", "1/3", 72],
+    ])
+    expect(r.survivorship).toBe(replayBody.survivorship)
+    expect(r.notes).toEqual(["Rows with a sample under 20 are marked usable: false and are never used."])
+  })
+  it("still reads the old shape: share rows as main, fixed K alternatives as secondary, caveat from notes", () => {
+    const r = normaliseReplay(replayBodyOld)
+    expect(r.main.rows.map((x) => [x.by, x.k, x.windowHours, x.usable])).toEqual([
+      ["share", "1/4", 24, false],
+      ["share", "1/2", 24, false],
+      ["share", "1/3", 72, true],
+    ])
+    expect(r.secondary?.rows[0]).toMatchObject({ by: "k", k: "1", windowHours: 24 })
+    expect(r.survivorship).toMatch(/today's backers/)
+    expect(r.notes).toHaveLength(1)
+  })
+  it("splits one mixed list: fixed K is main, shares go to the secondary table", () => {
+    const r = normaliseReplay({ rows: [{ windowHours: 168, k: 1, sample: 30, yes: 10 }, { windowDays: 7, share: 0.5, sample: 30, yes: 3 }] })
+    expect(r.main.rows.map((x) => x.k)).toEqual(["1"])
+    expect(r.secondary?.rows[0]).toMatchObject({ by: "share", k: "1/2", windowHours: 168 })
   })
   it("never trusts usable=true under 20 cases, and reads 0..1 rates", () => {
     const r = normaliseReplay([{ kShare: 0.25, w: 24, yesRate: 0.4, sample: 5, usable: true }])
-    expect(r.rows[0]).toMatchObject({ share: "1/4", windowHours: 24, yesPct: 40, usable: false })
+    expect(r.main.rows[0]).toMatchObject({ by: "share", k: "1/4", windowHours: 24, yesPct: 40, usable: false })
   })
-  it("survives an empty body", () => expect(normaliseReplay(null).rows).toEqual([]))
+  it("survives an empty body", () => {
+    const r = normaliseReplay(null)
+    expect(r.main.rows).toEqual([])
+    expect(r.secondary).toBeNull()
+    expect(r.survivorship).toBeNull()
+  })
+  it("labels windows in days", () => {
+    expect(windowLabel(168)).toBe("7 days")
+    expect(windowLabel(24)).toBe("1 day")
+    expect(windowLabel(36)).toBe("36 h")
+  })
 })
 
 describe("ABI fragments match the contracts build", () => {

@@ -6,7 +6,8 @@ import { ShareCard } from "@/pages/results"
 import { MarketCard } from "@/pages/markets"
 import { AnswerCheck, MarketPage } from "@/pages/market"
 import { PoolBar } from "@/components/market"
-import { detail, mockFetch, refunded, settled, view } from "./fixtures"
+import { RulesPage } from "@/pages/rules"
+import { detail, mockFetch, refunded, replayBody, settled, view } from "./fixtures"
 
 afterEach(cleanup)
 
@@ -121,5 +122,33 @@ describe("MarketPage", () => {
     }) as typeof fetch
     render(<MarketPage />)
     expect(await screen.findByText("The Last Call server is not answering")).toBeInTheDocument()
+  })
+})
+
+describe("RulesPage replay", () => {
+  it("renders the fixed-K table first, the share table collapsed and labelled not used, and the survivorship note", async () => {
+    mockFetch({ "/api/replay": replayBody })
+    render(<RulesPage />)
+    const main = await screen.findByRole("table", { name: "Replay rates the opener uses" })
+    expect(within(main).getByText("At least K")).toBeInTheDocument()
+    expect(within(main).getByText("7 days")).toBeInTheDocument()
+    expect(within(main).getByText("48%")).toBeInTheDocument()
+    expect(screen.getByText(/Will at least K of the N holders close their position within W\?/)).toBeInTheDocument()
+    expect(screen.getByRole("note")).toHaveTextContent("today's backers only")
+    const details = screen.getByText("(not used)").closest("details")!
+    expect(details.open).toBe(false)
+    expect(within(details).getByRole("table", { hidden: true, name: "Replay rates not used by the opener" })).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/same day|within hours/i)
+    expect(document.body.textContent).toMatch(/about a week/)
+  })
+})
+
+describe("MarketCard countdown", () => {
+  it("shows days and hours for a multi-day window and the API's question verbatim", () => {
+    const closesAt = new Date(Date.now() + 6 * 86400_000 + 5 * 3600_000 + 60_000).toISOString()
+    render(<MarketCard m={{ ...view, closesAt }} />)
+    expect(screen.getByText("6 days 5 h")).toBeInTheDocument()
+    expect(screen.getByText(view.question)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/1\/3|1\/4|1\/2/)
   })
 })
