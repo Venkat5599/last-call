@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, ApiError, domainOf, isBlockedLink } from "@/lib/api"
 import { chainName, useConfig } from "@/lib/chain"
-import { needsToLeave, parseAmount, plural, poolToUnits, testTokens, tokens, when } from "@/lib/format"
+import { needsToLeave, parseAmount, plural, poolToUnits, shortHash, testTokens, tokens, when } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href, useRoute } from "@/lib/router"
 import { challengeBlock, claimBlock, expireBlock, expiresAtMs, isRefundable, noProposalText, refundBlock, shownOutcome, stakeBlock } from "@/lib/rules"
@@ -311,7 +311,9 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
       </Panel>
     )
   }
-  const outcome = shownOutcome({ status: status as MarketDetail["status"], chainProposed: chain.market?.proposed ?? (m.proposal?.outcome as MarketDetail["outcome"]) ?? null, challenger: chain.market?.challenger, apiStatus: m.status, apiOutcome: m.outcome })
+  const proposed = chain.market?.proposed ?? (m.proposal?.outcome as MarketDetail["outcome"]) ?? null
+  const outcome = shownOutcome({ status: status as MarketDetail["status"], chainProposed: proposed, challenger: chain.market?.challenger, apiStatus: m.status, apiOutcome: m.outcome })
+  const challenger = chain.market?.challenger && !/^0x0+$/.test(chain.market.challenger) ? chain.market.challenger : null
   const block = !limits
     ? "Reading the contract’s limits"
     : challengeBlock({
@@ -337,6 +339,11 @@ function ProposalPanel({ m, chain, status }: { m: MarketDetail; chain: MarketCha
       )}
       {status === "challenged" && <p className="mt-1 text-sm text-muted-foreground">Challenged. The server re-reads Centaur and confirms or overturns the result.</p>}
       {status === "challenged" && <ReleaseStakes m={m} chain={chain} status={status} />}
+      {status === "refunding" && challenger && (
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">
+          Proposed “{outcomeWords(m.kind, proposed)}”, then challenged by <span className="num">{shortHash(challenger)}</span>. The proposal did not stand, so every stake is refunded.
+        </p>
+      )}
       <dl className="mt-3 grid gap-1 text-[13px]">
         <dt className="text-muted-foreground">Answer hash on chain</dt>
         <dd className="num break-all">{chain.market?.answerHash ?? m.proposal?.answerHash ?? "–"}</dd>
