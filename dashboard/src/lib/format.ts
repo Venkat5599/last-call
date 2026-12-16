@@ -61,3 +61,15 @@ export function when(iso: string): string {
 export function plural(n: number, one: string, many = `${one}s`) {
   return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`
 }
+
+/** "1 test token", "2.5 test tokens". */
+export function testTokens(units: bigint): string {
+  const t = tokens(units)
+  return `${t} test ${t === "1" ? "token" : "tokens"}`
+}
+
+/** "Yes needs 1 holder to leave; 1 has so far" with the verb agreeing. */
+export function needsToLeave(threshold: number, leftSoFar: number | null): string {
+  const so = leftSoFar === null ? "" : `; ${leftSoFar === 0 ? "none" : leftSoFar.toLocaleString("en-US")} ${leftSoFar === 1 ? "has" : "have"} so far`
+  return `Yes needs ${threshold === 1 ? "1 holder" : `${threshold} holders`} to leave${so}`
+}

@@ -29,11 +29,11 @@ export function outcomeWords(kind: MarketView["kind"], outcome: MarketOutcome | 
   return outcome === "yes" ? "Yes: enough holders left" : "No: the holders stayed"
 }
 
-/** What each side means, in the market’s own terms. */
+/** What each side means, in the market’s own terms. With K = 1, no is "No one leaves", not "Fewer than 1 leave". */
 export function sideWords(m: Pick<MarketView, "kind" | "threshold">) {
-  return m.kind === "reason"
-    ? { yes: "Proven wrong", no: "Survives" }
-    : { yes: `${m.threshold} or more leave`, no: `Fewer than ${m.threshold} leave` }
+  if (m.kind === "reason") return { yes: "Proven wrong", no: "Survives" }
+  if (m.threshold <= 1) return { yes: "At least 1 leaves", no: "No one leaves" }
+  return { yes: `${m.threshold} or more leave`, no: `Fewer than ${m.threshold} leave` }
 }
 
 /** The pool split: yes in coral, no in blue, each labelled so colour is never the only cue. */

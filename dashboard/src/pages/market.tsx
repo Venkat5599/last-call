@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, ApiError, domainOf, isBlockedLink } from "@/lib/api"
 import { chainName, useConfig } from "@/lib/chain"
-import { parseAmount, plural, poolToUnits, tokens, when } from "@/lib/format"
+import { needsToLeave, parseAmount, plural, poolToUnits, testTokens, tokens, when } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href, useRoute } from "@/lib/router"
 import { challengeBlock, claimBlock, expireBlock, expiresAtMs, isRefundable, noProposalText, refundBlock, shownOutcome, stakeBlock } from "@/lib/rules"
@@ -97,7 +97,7 @@ function Glance({ m, yes, no, staking }: { m: MarketDetail; yes: bigint; no: big
           <p className="mt-1 text-[32px] leading-none">{m.kind === "backers" ? <HoldersFigure now={m.holdersNow} opening={m.openingHolders} /> : <span className="num">{m.openingHolders}</span>}</p>
           {m.kind === "backers" && (
             <p className="mt-2 text-[13px] text-muted-foreground">
-              Yes needs {m.threshold} to leave{m.holdersNow !== null && `; ${m.openingHolders - m.holdersNow} have so far`}
+              {needsToLeave(m.threshold, m.holdersNow === null ? null : m.openingHolders - m.holdersNow)}
             </p>
           )}
         </div>
@@ -129,7 +129,7 @@ function Glance({ m, yes, no, staking }: { m: MarketDetail; yes: bigint; no: big
       )}
       <div className="mt-5 border-t pt-4">
         <p className="mb-2 text-[13px] text-muted-foreground">
-          Pool, <span className="num">{tokens(yes + no)}</span> test tokens
+          Pool, <span className="num">{testTokens(yes + no)}</span>
         </p>
         <PoolBar yes={yes} no={no} labels={sideWords(m)} />
       </div>

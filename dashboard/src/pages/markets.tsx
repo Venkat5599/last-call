@@ -3,7 +3,7 @@ import { useState } from "react"
 import { PageHeader } from "@/components/page"
 import { ApiNotice, Countdown, Empty, HoldersFigure, PoolBar, SkeletonRows, StatusPill, sideWords } from "@/components/market"
 import { api } from "@/lib/api"
-import { poolToUnits, tokens } from "@/lib/format"
+import { poolToUnits, testTokens } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href } from "@/lib/router"
 import type { MarketView } from "@/lib/types"
@@ -105,7 +105,7 @@ export function MarketCard({ m }: { m: MarketView }) {
         </div>
       </dl>
       <PoolBar className="mt-4" yes={yes} no={no} labels={sideWords(m)} />
-      <p className="sr-only">Pool total {tokens(yes + no)} test tokens</p>
+      <p className="sr-only">Pool total {testTokens(yes + no)}</p>
     </a>
   )
 }

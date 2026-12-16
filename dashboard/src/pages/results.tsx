@@ -6,7 +6,7 @@ import { ApiNotice, Empty, SkeletonRows, outcomeWords } from "@/components/marke
 import { Mark } from "@/components/app-sidebar"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
-import { poolToUnits, tokens, when } from "@/lib/format"
+import { poolToUnits, testTokens, tokens, when } from "@/lib/format"
 import { useLoad } from "@/lib/hooks"
 import { href } from "@/lib/router"
 import type { MarketView } from "@/lib/types"
@@ -115,12 +115,12 @@ export function ShareCard({ m, ref }: { m: MarketView; ref?: React.Ref<HTMLDivEl
         <p className="text-[15px] font-medium">{outcomeWords(m.kind, refunded && !emptyWinner ? "invalid" : m.outcome)}</p>
         <p className="mt-1 text-[13px] text-muted-foreground">
           {emptyWinner
-            ? `Nobody staked on that side, so ${tokens(total)} test tokens went back to stakers`
+            ? `Nobody staked on that side, so ${testTokens(total)} went back to stakers`
             : refunded
-            ? `${tokens(total)} test tokens returned to stakers`
+            ? `${testTokens(total)} returned to stakers`
             : rightShare === null
-              ? `${tokens(total)} test tokens staked`
-              : `${rightShare.toFixed(0)}% of ${tokens(total)} staked test tokens were on the right side`}
+              ? `${testTokens(total)} staked`
+              : `${rightShare.toFixed(0)}% of ${tokens(total)} staked test ${tokens(total) === "1" ? "token was" : "tokens were"} on the right side`}
         </p>
       </div>
     </div>
