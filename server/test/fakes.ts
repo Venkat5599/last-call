@@ -166,6 +166,7 @@ export class FakeChain implements ChainPort {
     this.calls.push({ fn: "propose", args: [id, outcome, answerHash, answerUri] });
     const m = this.markets[id];
     if (m.status !== 0 || this.time < m.closesAt) throw new Error("cannot propose");
+    if (this.time >= m.closesAt + 7 * 24 * 3600) throw new Error("TooLate()");
     m.status = 1;
     m.proposed = outcome;
     m.answerHash = answerHash;
@@ -183,8 +184,18 @@ export class FakeChain implements ChainPort {
     this.calls.push({ fn: "resolveChallenge", args: [id, confirmed] });
     const m = this.markets[id];
     if (m.status !== 2) throw new Error("not challenged");
+    if (this.time >= m.challengeEndsAt + 7 * 24 * 3600) throw new Error("TooLate()");
     m.status = confirmed ? 3 : 4;
     this.emit({ name: "ChallengeResolved", id, confirmed } as any);
     return ZERO_HASH;
+  }
+  /** Anyone may call it after the 7 day resolve timeout; the market refunds. */
+  expire(id: number) {
+    const m = this.markets[id];
+    const late =
+      (m.status === 0 && this.time >= m.closesAt + 7 * 24 * 3600) || (m.status === 2 && this.time >= m.challengeEndsAt + 7 * 24 * 3600);
+    if (!late) throw new Error("NotExpirable()");
+    m.status = 4;
+    this.emit({ name: "Expired", id } as any);
   }
 }

@@ -11,16 +11,18 @@ export function replayWith(rows: ReplayFile["rows"]): ReplayFile {
   return {
     generatedAt: "2026-12-15T00:00:00.000Z",
     window: { start: "2026-09-17T00:00:00.000Z", end: "2026-12-15T00:00:00.000Z", days: 89 },
+    question: "Will at least K of the N holders close their position within W?",
     method: [],
     theses: { considered: 1, used: 1, rebuildChecked: 1, rebuildMatched: 1, anomalies: 0 },
     requests: 0,
     rows,
-    alternatives: { question: "", rows: [] },
+    shareBased: { question: "", used: false, note: "", rows: [] },
+    survivorship: "Holders are counted among today's backers only.",
     notes: [],
   };
 }
-export const inBand = replayWith([{ windowHours: 72, share: "1/3", yes: 22, sample: 50, yesPct: 44, usable: true }]);
-export const noBand = replayWith([{ windowHours: 72, share: "1/3", yes: 1, sample: 500, yesPct: 0.2, usable: true }]);
+export const inBand = replayWith([{ windowHours: 72, k: 3, yes: 22, sample: 50, yesPct: 44, usable: true }]);
+export const noBand = replayWith([{ windowHours: 72, k: 3, yes: 1, sample: 500, yesPct: 0.2, usable: true }]);
 
 export function setup(replay: ReplayFile | null = inBand) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-jobs-"));

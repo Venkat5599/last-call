@@ -51,4 +51,8 @@ describe("outcome shown in the API", () => {
     expect(outcomeOf(m(0, 0))).toBeNull();
     expect(outcomeOf(m(3, 3), true)).toBe("invalid");
   });
+  it("shows invalid for a market moved to refunds by expire()", () => {
+    expect(outcomeOf(m(4, 2), undefined, true)).toBe("invalid");
+    expect(outcomeOf(m(4, 0), undefined, true)).toBe("invalid");
+  });
 });

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { hashBytes, readAnswerBytes } from "../src/core/answer.js";
 import { runOpener } from "../src/jobs/opener.js";
-import { proposeMarket, respondToChallenge, runProposer } from "../src/jobs/proposer.js";
+import { proposeMarket, respondToChallenge, runProposer, runResponder } from "../src/jobs/proposer.js";
+import { outcomeOf } from "../src/api/views.js";
 import { noBand, setup } from "./helpers.js";
 
 describe("opener and estimate agent", () => {
@@ -129,5 +130,31 @@ describe("challenge responder", () => {
     await s2.index.sync();
     expect(await respondToChallenge(s2.ctx, s2.index.markets.get(0)!)).toBe(false);
     expect(s2.chain.markets[0].status).toBe(4);
+  });
+
+  it("stops at the 7 day resolve timeout; an expired market shows invalid", async () => {
+    const s = setup();
+    await runOpener(s.ctx);
+    const m = s.chain.markets[0];
+    s.chain.time = m.closesAt + 7 * 24 * 3600;
+    expect(await runProposer(s.ctx)).toEqual([]);
+    expect(await runProposer(s.ctx)).toEqual([]);
+    expect(s.chain.calls.filter((c) => c.fn === "propose")).toHaveLength(0);
+    expect(s.logs.filter((l) => l.includes("resolve timeout"))).toHaveLength(1);
+    s.chain.expire(0);
+    await s.index.sync();
+    expect(s.index.expired.has(0)).toBe(true);
+    expect(outcomeOf(s.index.markets.get(0)!, undefined, true)).toBe("invalid");
+
+    // A challenge left unanswered for 7 days is not retried either.
+    const s2 = setup();
+    await runOpener(s2.ctx);
+    s2.chain.time = s2.chain.markets[0].closesAt;
+    await runProposer(s2.ctx);
+    s2.chain.challenge(0);
+    await s2.index.sync();
+    s2.chain.time = s2.chain.markets[0].challengeEndsAt + 7 * 24 * 3600;
+    await runResponder(s2.ctx);
+    expect(s2.chain.calls.filter((c) => c.fn === "resolveChallenge")).toHaveLength(0);
   });
 });

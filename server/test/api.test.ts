@@ -44,7 +44,7 @@ describe("HTTP API", () => {
       kind: "backers",
       asset: "Micron Technology",
       side: "long",
-      question: "Will at least 3 of 7 holders close within 72 hours?",
+      question: "Will at least 3 of the 7 holders close their position within 3 days?",
       openingHolders: 7,
       threshold: 3,
       holdersNow: 7,
@@ -106,7 +106,9 @@ describe("HTTP API", () => {
       challengeWindowSec: 600,
     });
     const r = await (await app.request("/api/replay")).json();
-    expect(r.rows[0]).toMatchObject({ windowHours: 72, share: "1/3", yesPct: 44, sample: 50, usable: true });
+    expect(r.rows[0]).toMatchObject({ windowHours: 72, k: 3, yesPct: 44, sample: 50, usable: true });
+    expect(r.survivorship).toContain("today's backers");
+    expect(r.shareBased.used).toBe(false);
     // Thesis 573 already has an open market; 600 has short holders only for its side and 5 of them.
     expect(await (await app.request("/api/candidates")).json()).toEqual([]);
   });
@@ -119,7 +121,7 @@ describe("HTTP API", () => {
     });
     const list = await (await app.request("/api/candidates")).json();
     expect(list).toEqual([
-      { thesisId: 573, title: "Thesis 573", asset: "Micron Technology", side: "long", backers: 9, holders: 7, k: 3, windowHours: 72, share: "1/3", baseRate: { pct: 44, sample: 50 } },
+      { thesisId: 573, title: "Thesis 573", asset: "Micron Technology", side: "long", backers: 9, holders: 7, k: 3, windowHours: 72, baseRate: { pct: 44, sample: 50 } },
     ]);
     expect((await app.request("/api/config")).status).toBe(503);
     expect(await (await app.request("/api/markets")).json()).toEqual([]);
