@@ -130,6 +130,15 @@ export const lastCallAbi = [
   },
   {
     type: "event",
+    name: "Expired",
+    inputs: [{ name: "id", type: "uint256", indexed: true }],
+  },
+  { type: "function", name: "expire", stateMutability: "nonpayable", inputs: [{ name: "marketId", type: "uint256" }], outputs: [] },
+  { type: "function", name: "RESOLVE_TIMEOUT", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
+  { type: "error", name: "TooLate", inputs: [] },
+  { type: "error", name: "NotExpirable", inputs: [] },
+  {
+    type: "event",
     name: "Settled",
     inputs: [
       { name: "id", type: "uint256", indexed: true },
@@ -139,6 +148,8 @@ export const lastCallAbi = [
 ] as const;
 
 export const KIND = { Backers: 0, Reason: 1 } as const;
+/** LastCall.RESOLVE_TIMEOUT: propose reverts TooLate at closesAt + this, resolveChallenge at challengeEndsAt + this. */
+export const RESOLVE_TIMEOUT_SEC = 7 * 24 * 3600;
 export const OUTCOME = { None: 0, Yes: 1, No: 2, Invalid: 3 } as const;
 export const STATUS = ["open", "proposed", "challenged", "settled", "refunding"] as const;
 export const OUTCOME_NAME = [null, "yes", "no", "invalid"] as const;

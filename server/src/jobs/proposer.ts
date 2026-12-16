@@ -1,6 +1,6 @@
 import type { Hex } from "viem";
 import { storeAnswer, type Answer } from "../core/answer.js";
-import { OUTCOME } from "../chain/abi.js";
+import { OUTCOME, RESOLVE_TIMEOUT_SEC } from "../chain/abi.js";
 import type { MarketOnChain } from "../chain/viem.js";
 import { buildAnswer, recomputeAtClose } from "./settle.js";
 import { RETRY_LIMIT_MS, type Ctx } from "./context.js";
@@ -64,6 +64,22 @@ export async function proposeMarket(ctx: Ctx, m: MarketOnChain, now = Date.now()
   return { outcome: answer.outcome, hash };
 }
 
+/** True once the contract would revert TooLate: anyone can call expire() and the market refunds. */
+export function proposeTooLate(m: MarketOnChain, nowSec: number) {
+  return nowSec >= m.closesAt + RESOLVE_TIMEOUT_SEC;
+}
+export function resolveTooLate(m: MarketOnChain, nowSec: number) {
+  return m.challengeEndsAt > 0 && nowSec >= m.challengeEndsAt + RESOLVE_TIMEOUT_SEC;
+}
+const tooLateLogged = new Set<string>();
+function logTooLateOnce(ctx: Ctx, task: string, id: number) {
+  const k = failKey(ctx, task, id);
+  if (tooLateLogged.has(k)) return;
+  tooLateLogged.add(k);
+  ctx.log(`${task}: market ${id} is past the 7 day resolve timeout; not retrying (anyone can call expire(${id}) to refund)`);
+}
+const isTooLate = (e: unknown) => /TooLate/.test(String((e as Error)?.message ?? e));
+
 /** Proposer job: every market still Open past closesAt (chain time). */
 export async function runProposer(ctx: Ctx): Promise<number[]> {
   const done: number[] = [];
@@ -72,10 +88,15 @@ export async function runProposer(ctx: Ctx): Promise<number[]> {
     const nowSec = await ctx.chain.now();
     for (const m of ctx.index.list()) {
       if (m.status !== 0 || nowSec < m.closesAt) continue;
+      if (proposeTooLate(m, nowSec)) {
+        logTooLateOnce(ctx, "proposer", m.id);
+        continue;
+      }
       try {
         if (await proposeMarket(ctx, m)) done.push(m.id);
       } catch (e) {
-        ctx.log(`proposer: market ${m.id} failed: ${(e as Error).message}`);
+        if (isTooLate(e)) logTooLateOnce(ctx, "proposer", m.id);
+        else ctx.log(`proposer: market ${m.id} failed: ${(e as Error).message}`);
       }
     }
   } finally {
@@ -119,12 +140,19 @@ export async function respondToChallenge(ctx: Ctx, m: MarketOnChain, now = Date.
 }
 
 export async function runResponder(ctx: Ctx): Promise<void> {
+  let nowSec: number | null = null;
   for (const m of ctx.index.list()) {
     if (m.status !== 2) continue;
+    nowSec ??= await ctx.chain.now();
+    if (resolveTooLate(m, nowSec)) {
+      logTooLateOnce(ctx, "responder", m.id);
+      continue;
+    }
     try {
       await respondToChallenge(ctx, m);
     } catch (e) {
-      ctx.log(`responder: market ${m.id} failed: ${(e as Error).message}`);
+      if (isTooLate(e)) logTooLateOnce(ctx, "responder", m.id);
+      else ctx.log(`responder: market ${m.id} failed: ${(e as Error).message}`);
     }
   }
 }

@@ -36,6 +36,7 @@ export type ChainEvent =
   | { name: "Proposed"; id: number; outcome: number; answerHash: Hex; answerUri: string; challengeEndsAt: number; block: bigint }
   | { name: "Challenged"; id: number; challenger: string; block: bigint }
   | { name: "ChallengeResolved"; id: number; confirmed: boolean; block: bigint }
+  | { name: "Expired"; id: number; block: bigint }
   | { name: "Settled"; id: number; outcome: number; block: bigint };
 
 /** Everything the server needs from the chain. A fake implements it in tests. */
@@ -221,6 +222,8 @@ function toChainEvent(l: any): ChainEvent {
       return { name: "Challenged", id: Number(a.id), challenger: a.challenger, block };
     case "ChallengeResolved":
       return { name: "ChallengeResolved", id: Number(a.id), confirmed: Boolean(a.confirmed), block };
+    case "Expired":
+      return { name: "Expired", id: Number(a.id), block };
     default:
       return { name: "Settled", id: Number(a.id), outcome: Number(a.outcome), block };
   }

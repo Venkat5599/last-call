@@ -8,6 +8,8 @@ export class ChainIndex {
   estimates = new Map<number, { bps: number; reasonsHash: Hex }>();
   /** ChallengeResolved results: false means the challenge was upheld (refund). */
   resolutions = new Map<number, boolean>();
+  /** Markets moved to refunds by expire() after the proposer or responder missed RESOLVE_TIMEOUT. */
+  expired = new Set<number>();
   private lastBlock: bigint | null = null;
   lastSyncAt: string | null = null;
 
@@ -18,6 +20,7 @@ export class ChainIndex {
       this.proposals.set(e.id, { outcome: e.outcome, answerHash: e.answerHash, answerUri: e.answerUri, challengeEndsAt: e.challengeEndsAt });
     if (e.name === "EstimatePosted") this.estimates.set(e.id, { bps: e.bps, reasonsHash: e.reasonsHash });
     if (e.name === "ChallengeResolved") this.resolutions.set(e.id, e.confirmed);
+    if (e.name === "Expired") this.expired.add(e.id);
   }
 
   /** Read new events, then every market's current state. Returns the events read. */
