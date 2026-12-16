@@ -1,11 +1,11 @@
 # Risks and open questions
 
-Items 1 and 2 were open before the build and are still open. The replay result below is measured.
+Item 1 was open before the build and is still open; item 2 is handled by polling. The replay result below is measured.
 
 ## Must answer first
 
 1. **Centaur's terms.** Is settling stakes on Centaur's data allowed without a partnership? Ask Centaur in writing. If not, the idea stops here.
-2. **Webhook access.** `thesis.ended` needs a partner account. Without it, Reason markets fall back to scheduled checks, which are slower. Backers markets do not need webhooks.
+2. **Webhook access.** `thesis.ended` needs a partner account. Settled without it: Reason markets are settled by polling (a fresh read at the close time, plus a check every 10 minutes that records an early end). Backers markets never needed webhooks.
 
 ## Known weaknesses
 
@@ -37,3 +37,13 @@ Question replayed (the one markets use): "Will at least K of the N holders close
 13. **K = 1 is a weak question.** "At least one of 19 holders leaves within a week" says little about the call itself; one trader closing for any reason settles it. Bigger K only reaches the band at 14 or 30 days, and the 30-day rows have only 53 windows.
 14. **Survivor bias in the replay.** Holders are counted among today's backers only, so traders who stopped backing a thesis before today are not in the history. That likely understates how often holders leave, so the real rates may be higher than shown.
 15. **Small, overlapping sample.** 54 theses, and windows of the same thesis share the same traders. The 317 windows behind the 7-day rate are not independent.
+
+## Reason markets (measured)
+
+Source: `server/data/replay.json` (`reason`), generated 16 Dec 2026, served at `GET /api/replay`.
+
+16. **No Reason markets open.** Centaur's list does not serve ended theses, so 150 random thesis ids were read one by one (225 requests over two runs). For theses with 6+ backers, proven wrong within 7 days: 1 of 79 windows (1.3%); 14 days: 1 of 38 (2.6%); 30 days: 1 of 17 (5.9%, under the 20-window minimum). By horizon: structural 0 of 39 at 7 days, swing 1 of 25. No row reaches 30%, so the opener opens none and says so. Over all 70 sampled theses whatever their backers: 1 of 584 windows within 7 days (0.2%). The thing a Reason market asks about almost never happens within a month.
+17. **Thin, biased sample.** The table rests on 6 theses with 6+ backers and a single proven-wrong ending. 76 of the 150 ids were deleted (404) and cannot be read, so their endings are missing; if deleted theses were often proven wrong, the true rate is higher. Backer counts are today's. Windows of one thesis are not independent. Reruns read the same seeded ids from the cache; widening the sample costs about one request per id.
+18. **Known result while staking is open.** If a Reason market ever opens, a thesis can be proven wrong days before the close time. The contract has no early close, so stakes stay open and a late staker could back "yes" knowing the answer. The watcher records the end within 10 minutes and the API shows it (`thesisEnded`); the dashboard must warn on it, and the owner can pause. Not solved on chain.
+19. **Settled only by Centaur's verdict.** "Proven wrong" means Centaur set `end.reason = "invalidated"`. The server does not judge the `wrongIf` line itself, and a verdict Centaur dates before the close time but publishes after the proposal can only be caught by a challenge.
+

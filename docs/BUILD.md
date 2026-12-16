@@ -25,6 +25,7 @@ No links to X (x.com or twitter.com) anywhere: not in the UI, docs, or API outpu
 - `/events` and `/positions` look back 90 days at most. `/events?types=open,close&traderIds=&assetIds=&startTime=` plus `/positions/open` rebuilds who held what, exactly.
 - Asset ids are not permanent; store the thesis id.
 - Unknown query params return 422 with `error.details`.
+- Ended theses (checked live, 16 Dec 2026): `GET /theses` serves running theses only; `status=invalidated|target_hit|expired|played_out` answer 200 with 0 rows. An ended thesis is still readable at `/theses/{id}`: `status` is the end (`invalidated`, `expired`, ...), `end = { at, reason, reasonId, silenceDays, check? }` with `reason` equal to the status, and `firstVoicedAt` is set. `reason: "invalidated"` is "proven wrong". In a sample of 150 random ids, 76 were 404 (deleted) and 4 were merged.
 
 ## Market kinds
 
@@ -39,9 +40,14 @@ Question: "Will at least K of the N holders close their position within W?" K is
 
 ### Reason market (kind 1)
 
-Question: "Will this reason be proven wrong before <closesAt>?"
+Question: "Will this reason be proven wrong within N days?", shown with the thesis's `wrongIf` line (`wrongIf` on `MarketView`).
 
-- YES if the thesis ends as proven wrong (`end` set with an invalidated outcome) before close; NO if it is still active or ended any other way; INVALID (refund) if the thesis was deleted or merged.
+- Opens only on a thesis that is `active` with `end` null, has at least 6 backers (`backers.total`), a concrete `wrongIf` (at least 6 words and 30 characters, not a placeholder) and no open market of either kind. At most 2 per opener run (`MAX_REASON_OPEN_PER_RUN`), after the Backers markets.
+- N comes from the Reason replay (below): the shortest of 7, 14 and 30 days whose row for the thesis's horizon (`structural` or `swing`) is usable (sample >= 20) with a rate between 30% and 70%. `closesAt = now + N days`, `openingHolders = threshold = 0`. If no row qualifies, no Reason market opens; the opener logs why and `/api/replay` (`reason.used: false`, `reason.notes`) says so.
+- **Measured today: no row qualifies, so no Reason markets open.** Theses are almost never proven wrong within a month (table below).
+- Estimate agent: starts from that row's rate; +5 points per backer who closed on the thesis side in the last 24 h (at most 3), +5 when the opposing theses have at least half as many backers; clamp 1..99; up to 3 sentences, numbers-checked like Backers.
+- At close (the proposer, from a fresh read at or after `closesAt`): YES if `end.reason` is `invalidated` with `end.at` before `closesAt`; NO if still running at `closesAt` (no `end`, or `end.at` at or after `closesAt`) or ended any other way before it; INVALID (refund) if the thesis was deleted (404) or merged (`thesisId !== requestedId`), or ended with no date.
+- No webhooks: the Reason watcher polls the thesis of every open Reason market every 10 minutes (`REASON_WATCH_INTERVAL_MIN`) and records the first end it sees (`thesisEnded` on `MarketView`). It never proposes; the contract only accepts `propose` at or after `closesAt`.
 
 ## Replay (published, good or bad)
 
@@ -63,6 +69,18 @@ Never invent a rate; if the sample is under 20, say so and do not use it.
 | 720 h (30 days) | 83.0% | 64.2% | 39.6% | 53 |
 
 Bold: the row the opener uses today. Source: `server/data/replay.json`, generated 16 Dec 2026 from fresh reads (110 requests), 54 theses, 88 days (19 Sep to 16 Dec 2026), holdings rebuild matched 54 of 54, 0 anomalies.
+
+### Reason replay (`reason` in `replay.json`, `npm run replay:reason`)
+
+The list does not serve ended theses, so the replay reads a seeded random sample of 150 thesis ids (1 to the highest live id, 8,906) with `/theses/{id}`. For each thesis with 6+ backers, start times step by W (7, 14, 30 days) from `firstVoicedAt` while it is still running and the window is fully in the past; a window is yes when the thesis was proven wrong inside it. Rows by horizon; usable at 20+ windows.
+
+| W | all (6+ backers) | structural | swing |
+|---|---|---|---|
+| 7 days | 1.3% (1 of 79) | 0% (0 of 39) | 4.0% (1 of 25) |
+| 14 days | 2.6% (1 of 38) | 0% (0 of 19, unusable) | 8.3% (1 of 12, unusable) |
+| 30 days | 5.9% (1 of 17, unusable) | 0% (0 of 8, unusable) | 16.7% (1 of 6, unusable) |
+
+No row is in the 30-70% band, so no Reason market opens. Source: generated 16 Dec 2026, 225 requests over two runs (deleted ids were not cached on the first run; they are now). Of 150 ids: 70 found, 76 deleted (404), 4 merged; of the 70: 52 running, 17 expired, 1 invalidated. Only 6 had 6+ backers (3 structural, 2 swing, 1 none), so the table rests on 6 theses and 1 proven-wrong ending. For the record, over all 70 theses whatever their backer count: 1 of 584 windows (0.2%) within 7 days, 1 of 120 (0.8%) within 30 days (`rowsAnyBackers`, not used). Deleted theses cannot be read and may hide endings.
 
 ## Contract: `LastCall.sol`
 
@@ -122,7 +140,7 @@ Deploy output: `contracts/deployments/<chainId>.json` = `{ chainId, lastCall, to
 
 | Route | Returns |
 |---|---|
-| `GET /api/health` | `{ ok, chainId, lastCall, centaur: "ok"|"error", lastOpenRun, lastProposeRun }` |
+| `GET /api/health` | `{ ok, chainId, lastCall, centaur: "ok"|"error", lastOpenRun, lastProposeRun, lastWatchRun }` |
 | `GET /api/config` | `{ chainId, rpcUrl, lastCall, token, challengeWindowSec }` |
 | `GET /api/markets?status=open|proposed|settled|all` | `MarketView[]` |
 | `GET /api/markets/:id` | `MarketDetail` |
@@ -173,7 +191,22 @@ type ReplayFile = {                // GET /api/replay
   shareBased: { question: string; used: false; note: string;
                 rows: { windowHours: number; share: "1/4" | "1/3" | "1/2"; yes: number; sample: number; yesPct: number | null; usable: boolean }[] };
   survivorship: string;            // holders are counted among today's backers only
+  reason?: {                       // Reason replay (npm run replay:reason); absent until it runs
+    generatedAt: string; question: string; used: boolean;   // used: some horizon has a window
+    method: string[]; notes: string[]; requests: number;
+    sample: { idRange: { min: number; max: number }; idsRead: number; found: number; notFound: number; merged: number;
+              used: number; usedWith6Backers: number; byStatus: Record<string, number>; byEndReason: Record<string, number>;
+              byHorizon: Record<string, number>; examples: Record<string, number[]> };
+    rows: { group: "all" | "structural" | "swing"; windowDays: 7 | 14 | 30; yes: number; sample: number; theses: number;
+            yesPct: number | null; usable: boolean; inBand: boolean }[];   // 6+ backers; the opener uses these
+    rowsAnyBackers: (same row type)[];                                    // every sampled thesis; not used
+    choice: Record<"structural" | "swing", { windowDays: number; baseRate: { pct: number; sample: number } } | null>;
+  };
 };
+// Added to MarketView for Reason markets only (Backers markets do not carry these keys):
+//   wrongIf: string | null;   the wrongIf line recorded at open
+//   thesisEnded: { reason: string; endedAt: string | null; seenAt: string } | null;   seen by the watcher before close
+// A Reason market's question reads "Will this reason be proven wrong within N days?".
 ```
 
 - `status` filter: `proposed` includes `challenged`; `settled` includes `refunding`. Unknown values are a 400.
@@ -185,9 +218,10 @@ type ReplayFile = {                // GET /api/replay
 
 ## Server jobs
 
-- **Opener** (every 30 min, and once a few seconds after start): pick up to 3 eligible theses with no open market, choose (K, W) from the replay's fixed-K table, call `openMarket` with `closesAt = now + W`, then the agent posts an estimate.
+- **Opener** (every 30 min, and once a few seconds after start): pick up to 3 eligible theses with no open market, choose (K, W) from the replay's fixed-K table, call `openMarket` with `closesAt = now + W`, then the agent posts an estimate. Then, on the same fresh list, up to 2 Reason markets (kind 1) as described under "Reason market"; with no usable Reason window it reads nothing more and logs why.
+- **Reason watcher** (every 10 min): fresh read of the thesis of each open Reason market before `closesAt`; the first end, deletion or merge it sees is stored in `server/data/state/jobs.json` (`reasonWatch`) and shown as `thesisEnded`. It does not propose.
 - **Estimate agent:** starts from the replay base rate of the chosen (K, W) row; adjusts with plain rules (holders who closed in the last 24 h, opposing thesis backer count, thesis importance trend). Writes up to 3 short sentences naming the inputs. Posts `bps` and `keccak256(reasons)`. No model decides outcomes; a language model may only reword the sentences, and every number in the reworded text must appear in the inputs.
-- **Proposer** (every 5 min): for markets past `closesAt`, read Centaur fresh, build the answer JSON (thesis id, chain context, read time, holders list with each holding, computed outcome), store it under `server/data/answers/<id>.json`, call `propose` with its keccak256. The chain context is `chainId`, `lastCall` (the contract address), `readAt` (the server's wall clock) and `readBlock: { number, timestamp, time }`, the chain head read just before Centaur (block number, block timestamp in unix seconds and ISO). `closesAt` and the windows follow chain time, so on a time-warped local chain compare `closesAt` with `readBlock.time`, not with `readAt`. The hash covers the stored bytes exactly, so these fields are covered too. If Centaur is unreachable, retry for 1 hour, then propose `Invalid`. Never propose from a cached answer. From `closesAt + RESOLVE_TIMEOUT` (7 days) `propose` reverts `TooLate`; the proposer stops retrying, logs once, and leaves the market to `expire()`.
+- **Proposer** (every 5 min): for markets past `closesAt`, read Centaur fresh, build the answer JSON (thesis id, chain context, read time, holders list with each holding, computed outcome), store it under `server/data/answers/<id>.json`, call `propose` with its keccak256. A Reason answer stores, besides the same chain context, `rule`, `thesis { id, status, end (Centaur's full end object), title, wrongIf, horizon }`, `mergedInto`, `ended { reason, at }`, `outcome` and a `note`. The chain context is `chainId`, `lastCall` (the contract address), `readAt` (the server's wall clock) and `readBlock: { number, timestamp, time }`, the chain head read just before Centaur (block number, block timestamp in unix seconds and ISO). `closesAt` and the windows follow chain time, so on a time-warped local chain compare `closesAt` with `readBlock.time`, not with `readAt`. The hash covers the stored bytes exactly, so these fields are covered too. If Centaur is unreachable, retry for 1 hour, then propose `Invalid`. Never propose from a cached answer. From `closesAt + RESOLVE_TIMEOUT` (7 days) `propose` reverts `TooLate`; the proposer stops retrying, logs once, and leaves the market to `expire()`.
 - **Challenge responder:** on `Challenged`, re-read Centaur, recompute; call `resolveChallenge(id, sameOutcome)`. It stops at `challengeEndsAt + RESOLVE_TIMEOUT` for the same reason.
 - The event index records `Expired`; an expired market shows outcome `"invalid"`.
 - State lives on chain plus `server/data/`. The server rebuilds its view from contract events on start.
