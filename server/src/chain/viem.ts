@@ -62,6 +62,49 @@ export interface ChainPort {
 
 const NEEDED = ["openMarket", "postEstimate", "propose", "resolveChallenge", "markets", "marketCount"];
 
+export const LOGS_MIN_STEP = 100n;
+
+/** LOGS_BLOCK_RANGE (blocks per eth_getLogs call), default 9000. */
+export function logsBlockRange(env: NodeJS.ProcessEnv = process.env): bigint {
+  const n = Number(env.LOGS_BLOCK_RANGE || 9000);
+  return BigInt(Number.isFinite(n) && n >= 1 ? Math.floor(n) : 9000);
+}
+
+/** An RPC refusing the span: HTTP 413, "range too large", "block range ...". */
+export function isRangeError(e: unknown): boolean {
+  const err = e as { status?: number; message?: string; details?: string; shortMessage?: string } | null;
+  if (err?.status === 413) return true;
+  const text = [err?.message, err?.details, err?.shortMessage, String(e)].filter(Boolean).join(" ");
+  return /\b413\b|range too large|too large|block range|range is too/i.test(text);
+}
+
+/**
+ * Read logs in steps of `step` blocks. On a range error, halve the step (down to 100) and retry
+ * the same span; `onStep` remembers the smaller step for later calls.
+ */
+export async function getLogsChunked<T>(
+  fetch: (from: bigint, to: bigint) => Promise<T[]>,
+  fromBlock: bigint,
+  toBlock: bigint,
+  step: bigint,
+  onStep: (s: bigint) => void = () => {},
+): Promise<T[]> {
+  const out: T[] = [];
+  let a = fromBlock;
+  while (a <= toBlock) {
+    const b = a + step - 1n > toBlock ? toBlock : a + step - 1n;
+    try {
+      out.push(...(await fetch(a, b)));
+      a = b + 1n;
+    } catch (e) {
+      if (!isRangeError(e) || step <= LOGS_MIN_STEP) throw e;
+      step = step / 2n < LOGS_MIN_STEP ? LOGS_MIN_STEP : step / 2n;
+      onStep(step);
+    }
+  }
+  return out;
+}
+
 /** Warn when the exported ABI lacks a function the server calls (it is built in parallel). */
 export function checkExportedAbi(abi: Abi = loadLastCallAbi()): string[] {
   const names = new Set(abi.filter((x) => x.type === "function").map((x) => (x as { name: string }).name));
@@ -84,6 +127,8 @@ export class ViemChain implements ChainPort {
   private pub: PublicClient;
   private chain;
   private windowSec: number | null = null;
+  /** eth_getLogs block span; shrinks on "range too large" errors and stays shrunk. */
+  private logsStep: bigint = logsBlockRange();
 
   constructor(
     private rpcUrl: string,
@@ -137,12 +182,16 @@ export class ViemChain implements ChainPort {
 
   async getEvents(fromBlock: bigint, toBlock: bigint): Promise<ChainEvent[]> {
     const out: ChainEvent[] = [];
-    const step = 9_000n;
-    for (let a = fromBlock; a <= toBlock; a += step + 1n) {
-      const b = a + step > toBlock ? toBlock : a + step;
-      const logs = await this.pub.getLogs({ address: this.lastCall, fromBlock: a, toBlock: b });
-      for (const l of parseEventLogs({ abi: lastCallAbi, logs })) out.push(toChainEvent(l));
-    }
+    const logs = await getLogsChunked(
+      (a, b) => this.pub.getLogs({ address: this.lastCall, fromBlock: a, toBlock: b }),
+      fromBlock,
+      toBlock,
+      this.logsStep,
+      (s) => {
+        this.logsStep = s;
+      },
+    );
+    for (const l of parseEventLogs({ abi: lastCallAbi, logs: logs as any })) out.push(toChainEvent(l));
     return out;
   }
 
