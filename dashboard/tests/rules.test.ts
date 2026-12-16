@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { challengeBlock, claimBlock, expireBlock, expiresAtMs, faucetBlock, refundBlock, shownOutcome, stakeBlock, type StakeCtx } from "@/lib/rules"
+import { challengeBlock, claimBlock, expireBlock, expiresAtMs, faucetBlock, isRefundable, refundBlock, shownOutcome, stakeBlock, type StakeCtx } from "@/lib/rules"
 import { ERROR_WORDS } from "@/lib/abi"
 import { expiredView } from "@/lib/api"
 import { view } from "./fixtures"
@@ -102,5 +102,26 @@ describe("expire (Release stakes)", () => {
   it("maps the new contract errors to plain words", () => {
     expect(ERROR_WORDS.TooLate).toMatch(/Too late/)
     expect(ERROR_WORDS.NotExpirable).toMatch(/cannot be released yet/)
+  })
+})
+
+describe("wallet reasons come first for claim and refund (D-05)", () => {
+  const p = { connected: false, rightChain: false, chainName: "Local chain", status: "refunding" as const, outcome: "invalid" as const, challengeEndsAtMs: null, now: 1, myYes: 0n, myNo: 0n, paused: false }
+  it("says connect a wallet before the market state", () => {
+    expect(claimBlock(p)).toBe("Connect a wallet first")
+    expect(refundBlock(p)).toBe("Connect a wallet first")
+  })
+  it("says switch chain before the market state", () => {
+    expect(claimBlock({ ...p, connected: true })).toBe("Switch your wallet to Local chain")
+    expect(refundBlock({ ...p, connected: true })).toBe("Switch your wallet to Local chain")
+  })
+  it("then names the market's own reason", () => {
+    expect(claimBlock({ ...p, connected: true, rightChain: true })).toMatch(/refunds instead/)
+    expect(refundBlock({ ...p, connected: true, rightChain: true, status: "settled", outcome: "yes" })).toMatch(/only if/)
+  })
+  it("marks Refund as the main action only when the market refunds", () => {
+    expect(isRefundable(p)).toBe(true)
+    expect(isRefundable({ ...p, status: "settled", outcome: "yes" })).toBe(false)
+    expect(isRefundable({ ...p, status: "open", outcome: null, paused: true })).toBe(true)
   })
 })

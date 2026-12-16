@@ -9,7 +9,7 @@ import { chainName, readMarket, readPaused, useConfig, type ChainMarket } from "
 import { tokens } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href } from "@/lib/router"
-import { claimBlock, faucetBlock as faucetRule, refundBlock, shownOutcome } from "@/lib/rules"
+import { claimBlock, faucetBlock as faucetRule, isRefundable, refundBlock, shownOutcome } from "@/lib/rules"
 import type { MarketView } from "@/lib/types"
 import { useTokenBalance, useWalletCtx } from "@/lib/use-chain"
 import { actions, hasAnyWallet, useWallet } from "@/lib/wallet"
@@ -170,6 +170,7 @@ function MyStakes() {
               }
               const claim = claimBlock(ctx)
               const refund = refundBlock({ ...ctx, paused })
+              const refundMain = isRefundable({ ...ctx, paused })
               return (
                 <li key={m.id} className="grid grid-cols-1 gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                   <div className="min-w-0">
@@ -185,14 +186,14 @@ function MyStakes() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button size="sm" disabled={claim !== null || busy !== null} onClick={() => actions.claim(m.id)} title={claim ?? undefined}>
+                    <Button size="sm" variant={refundMain ? "outline" : "default"} disabled={claim !== null || busy !== null} onClick={() => actions.claim(m.id)} title={claim ?? undefined}>
                       Claim
                     </Button>
-                    <Button size="sm" variant="outline" disabled={refund !== null || busy !== null} onClick={() => actions.refund(m.id)} title={refund ?? undefined}>
+                    <Button size="sm" variant={refundMain ? "default" : "outline"} disabled={refund !== null || busy !== null} onClick={() => actions.refund(m.id)} title={refund ?? undefined}>
                       Refund
                     </Button>
                   </div>
-                  {claim !== null && refund !== null && <p className="text-[13px] text-muted-foreground md:col-span-2">{status === "open" ? "Still open: nothing to claim yet" : claim}</p>}
+                  {claim !== null && refund !== null && <p className="text-[13px] text-muted-foreground md:col-span-2">{refundMain ? refund : status === "open" ? "Still open: nothing to claim yet" : claim}</p>}
                 </li>
               )
             })}

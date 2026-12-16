@@ -52,3 +52,25 @@ describe("a market that expired with no proposal (D-02)", () => {
     expect(noProposalText({ ...base, status: "refunding", paused: true }).body).toMatch(/paused/)
   })
 })
+
+describe("payout panel with no wallet on a refunding market (D-05)", () => {
+  const refunding = { ...detail, id: 1, status: "refunding", outcome: "no", proposal: { outcome: "no", answerHash: "0x" + "ab".repeat(32), answerUri: "/api/markets/1/answer" }, closesAt: new Date(Date.now() - DAY).toISOString() }
+
+  it("asks for a wallet and makes Refund the main action", async () => {
+    openMarket(1, refunding)
+    const refund = await screen.findByRole("button", { name: "Refund" })
+    const claim = screen.getByRole("button", { name: "Claim" })
+    expect(refund).toBeDisabled()
+    expect(claim).toBeDisabled()
+    expect(screen.getByText("Connect a wallet first")).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/refunds instead; use Refund/)
+    expect(refund.className).toMatch(/\bbg-primary\b/)
+    expect(claim.className).not.toMatch(/\bbg-primary\b/)
+  })
+  it("keeps Claim as the main action on a settled market", async () => {
+    openMarket(2, { ...refunding, id: 2, status: "settled", outcome: "yes" })
+    const claim = await screen.findByRole("button", { name: "Claim" })
+    expect(claim.className).toMatch(/\bbg-primary\b/)
+    expect(screen.getByRole("button", { name: "Refund" }).className).not.toMatch(/\bbg-primary\b/)
+  })
+})

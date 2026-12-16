@@ -11,7 +11,7 @@ import { chainName, useConfig } from "@/lib/chain"
 import { parseAmount, plural, poolToUnits, tokens, when } from "@/lib/format"
 import { useLoad, useNow } from "@/lib/hooks"
 import { href, useRoute } from "@/lib/router"
-import { challengeBlock, claimBlock, expireBlock, expiresAtMs, noProposalText, refundBlock, shownOutcome, stakeBlock } from "@/lib/rules"
+import { challengeBlock, claimBlock, expireBlock, expiresAtMs, isRefundable, noProposalText, refundBlock, shownOutcome, stakeBlock } from "@/lib/rules"
 import type { MarketDetail } from "@/lib/types"
 import { useMarketChain, useWalletCtx, type MarketChainState } from "@/lib/use-chain"
 import { cn } from "@/lib/utils"
@@ -422,6 +422,7 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
   }
   const claim = claimBlock(ctx)
   const refund = refundBlock({ ...ctx, paused: chain.paused })
+  const refundMain = isRefundable({ ...ctx, paused: chain.paused })
   return (
     <Panel className="px-5 py-5">
       <h2 className="text-[15px] font-medium">Your payout</h2>
@@ -429,14 +430,14 @@ function PayoutPanel({ m, chain, status }: { m: MarketDetail; chain: MarketChain
         Your stake: <span className="num text-foreground">{chain.mine ? `${tokens(chain.mine.yes)} yes, ${tokens(chain.mine.no)} no` : "–"}</span>
       </p>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button disabled={claim !== null || busy !== null} onClick={() => actions.claim(m.id)}>
+        <Button variant={refundMain ? "outline" : "default"} disabled={claim !== null || busy !== null} onClick={() => actions.claim(m.id)}>
           Claim
         </Button>
-        <Button variant="outline" disabled={refund !== null || busy !== null} onClick={() => actions.refund(m.id)}>
+        <Button variant={refundMain ? "default" : "outline"} disabled={refund !== null || busy !== null} onClick={() => actions.refund(m.id)}>
           Refund
         </Button>
       </div>
-      <Reason text={claim === null ? `Winners share the losing side’s stakes${fee !== undefined ? `, minus a ${Number(fee) / 100}% fee,` : ""} in proportion to what they staked.` : refund === null ? "This market refunds every stake in full." : claim} />
+      <Reason text={refundMain ? (refund ?? "This market refunds every stake in full.") : claim === null ? `Winners share the losing side’s stakes${fee !== undefined ? `, minus a ${Number(fee) / 100}% fee,` : ""} in proportion to what they staked.` : refund === null ? "This market refunds every stake in full." : claim} />
     </Panel>
   )
 }

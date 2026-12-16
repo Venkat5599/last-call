@@ -106,10 +106,11 @@ export function isSettledForClaim(c: Pick<PayoutCtx, "status" | "challengeEndsAt
 }
 
 export function claimBlock(c: PayoutCtx): string | null {
-  if (c.status === "refunding" || c.outcome === "invalid") return "This market refunds instead; use Refund"
-  if (!isSettledForClaim(c)) return c.status === "proposed" ? "Wait for the challenge window to end" : "Nothing to claim until the market settles"
+  // No wallet or the wrong chain first: no market state makes either button usable without one.
   const w = walletReason(c)
   if (w) return w
+  if (c.status === "refunding" || c.outcome === "invalid") return "This market refunds instead; use Refund"
+  if (!isSettledForClaim(c)) return c.status === "proposed" ? "Wait for the challenge window to end" : "Nothing to claim until the market settles"
   if (c.claimed) return "You already claimed this market"
   if (c.outcome !== "yes" && c.outcome !== "no") return "The outcome is not known yet"
   const mine = c.outcome === "yes" ? c.myYes : c.myNo
@@ -145,14 +146,18 @@ export function expireBlock(c: WalletCtx & Pick<PayoutCtx, "status" | "challenge
   return walletReason(c)
 }
 
-export function refundBlock(c: PayoutCtx & TimeoutCtx & { paused: boolean | null }): string | null {
+/** The market refunds (whoever asks): refund() is the action that pays here, not claim(). */
+export function isRefundable(c: Pick<PayoutCtx, "status" | "outcome" | "challengeEndsAtMs" | "now"> & TimeoutCtx & { paused: boolean | null }): boolean {
   // refund() runs expire() first, so a market past its timeout is refundable too.
   const t = expiresAtMs(c)
   const expirable = t !== null && c.now >= t
-  const refundable = c.status === "refunding" || c.outcome === "invalid" || (c.paused === true && c.status === "open") || expirable
-  if (!refundable) return "Refunds open only if the market is cancelled, paused, overturned or left unanswered for 7 days"
+  return c.status === "refunding" || c.outcome === "invalid" || (c.paused === true && c.status === "open") || expirable
+}
+
+export function refundBlock(c: PayoutCtx & TimeoutCtx & { paused: boolean | null }): string | null {
   const w = walletReason(c)
   if (w) return w
+  if (!isRefundable(c)) return "Refunds open only if the market is cancelled, paused, overturned or left unanswered for 7 days"
   if (c.claimed) return "You already took your stake back"
   if (c.myYes + c.myNo === 0n) return "You have nothing to refund here"
   return null
