@@ -6,12 +6,16 @@ The app served at `/app/`: markets, market detail, results, how it settles, wall
 
 ```bash
 npm install
-cp .env.example .env        # VITE_API_BASE, default http://localhost:8787
+cp .env.example .env.development.local   # dev only: VITE_API_BASE, default http://localhost:8787
 npm run dev                 # http://localhost:5173/app/
-npm run build               # dist/, base path /app/
-npm test                    # vitest + Testing Library, fixtures live in tests/ only
+VITE_API_BASE= npm run build  # dist/, base path /app/, calls /api on its own origin (or use `make build`)
+npm test                    # vitest + Testing Library, fixtures live in tests/ and e2e/ only
 npm run typecheck
 ```
+
+A production build with no `VITE_API_BASE` calls `/api` on the origin that serves it; only `vite dev` falls back to `http://localhost:8787`. Do not put `VITE_API_BASE` in `.env`, which builds read too.
+
+Dates, countdowns, the Open tab and every action's enabled state follow chain time: the latest block's timestamp is read on load, every 15 s and after each transaction, so a local chain moved ahead with `evm_increaseTime` shows the same state the contract enforces.
 
 The contract ABIs are read from `../contracts/abi/*.json` at build time; `tests/lib.test.ts` checks the typed fragments in `src/lib/abi.ts` against them.
 

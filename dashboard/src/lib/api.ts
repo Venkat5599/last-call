@@ -1,7 +1,16 @@
 import type { AppConfig, Health, MarketDetail, MarketView } from "@/lib/types"
 import { normaliseReplay } from "@/lib/replay"
 
-export const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? "http://localhost:8787").replace(/\/$/, "")
+/**
+ * Where the API lives. VITE_API_BASE wins when set (an empty value means this origin). Without it, a
+ * production build calls /api on its own origin, and only `vite dev` falls back to the local server.
+ * The fallback is chosen inline so a build drops the localhost string entirely.
+ */
+export function apiBase(env: { VITE_API_BASE?: string }, fallback: string): string {
+  return (env.VITE_API_BASE ?? fallback).replace(/\/$/, "")
+}
+
+export const API_BASE = apiBase({ VITE_API_BASE: import.meta.env.VITE_API_BASE as string | undefined }, import.meta.env.PROD ? "" : "http://localhost:8787")
 
 export class ApiError extends Error {
   constructor(

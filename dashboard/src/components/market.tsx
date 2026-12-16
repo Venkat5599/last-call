@@ -101,7 +101,7 @@ export function ApiNotice({ error, onRetry }: { error: Error; onRetry?: () => vo
         <p className="mt-1 text-muted-foreground">
           {offline ? (
             <>
-              It should be at <span className="num">{API_BASE}</span>. Start it with <span className="num">npm run dev</span> in the server folder; this page retries on its own.
+              It should be at <span className="num">{API_BASE || window.location.origin}</span>. Start it with <span className="num">npm run dev</span> in the server folder; this page retries on its own.
             </>
           ) : notDeployed ? (
             "The server is running but has no deployment file for its chain. Deploy the contracts, then this page fills in on its own."
