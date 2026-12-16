@@ -82,7 +82,7 @@ const base = (n) => ({
   crux: null,
   mustBeTrue: "",
   ...n,
-  question: `Will at least ${n.threshold} of ${n.openingHolders} holders close within ${n.windowH} hours?`,
+  question: `Will at least ${n.threshold} of the ${n.openingHolders} holders close their position within ${n.windowH / 24} days?`,
 })
 const names = ["Ana Ruiz", "Ben Okafor", "Chen Li", "Dara Novak", "Eli Haddad", "Fay Morgan", "Gus Lindqvist", "Hana Sato", "Ivo Petrov", "Jo Mensah", "Kai Brandt", "Lea Fontaine", "Milo Carter", "Nia Osei", "Omar Aziz", "Pia Keller", "Quinn Hale", "Rui Costa"]
 const holders = (n, left) => names.slice(0, n).map((name, i) => ({ traderId: 100 + i, name, stillHolding: i < left ? false : i === n - 1 ? null : true }))
@@ -90,26 +90,26 @@ const holders = (n, left) => names.slice(0, n).map((name, i) => ({ traderId: 100
 // 1. Open
 const a = await open(
   base({
-    thesisId: 4412, asset: "NVIDIA", title: "Data-center orders keep growing through the quarter", openingHolders: 18, threshold: 6, windowH: 72, holdersNow: 14,
+    thesisId: 4412, asset: "NVIDIA", title: "Data-center orders keep growing through the quarter", openingHolders: 18, threshold: 1, windowH: 168, holdersNow: 18,
     statement: "The largest buyers keep raising their orders; supply, not demand, sets the pace.",
     wrongIf: "Guidance for data-center revenue is cut at the next report.",
     mustBeTrue: "Spending plans from the largest buyers stay flat or rise.",
     crux: "Whether resellers are building up inventory they cannot move.",
-    holders: holders(18, 4),
-    estimate: { pct: 41, reasons: ["4 of 18 opening holders closed in the last 24 hours.", "The replay rate for a third of holders within 72 hours is 38% over 61 cases.", "The opposing call has 9 backers, up from 6."] },
-    baseRate: { pct: 38, sample: 61 },
+    holders: holders(18, 0),
+    estimate: { pct: 44, reasons: ["The replay rate for at least 1 holder within 7 days is 47.6% over 319 cases.", "None of the 18 opening holders has closed yet.", "The opposing call has 9 backers, up from 6."] },
+    baseRate: { pct: 47.6, sample: 319 },
     context: { text: "Two recent filings point in different directions on reseller stock.", citations: [
       { title: "Quarterly report, data-center segment", url: "https://www.sec.gov/fixture/1", publishedOn: "2026-12-01" },
       { title: "A post about it", url: "https://x.com/fixture/status/1", publishedOn: "2026-12-02" },
       { title: "Supply chain survey", url: "https://example.org/survey", publishedOn: "2026-12-05" },
     ] },
   }),
-  3 * 3600,
+  6 * 86400 + 4 * 3600,
 )
 await call(s1, lastCall, LC.abi, "stake", [a, true, T(60)])
 await call(s2, lastCall, LC.abi, "stake", [a, false, T(85)])
 await call(s3, lastCall, LC.abi, "stake", [a, true, T(25)])
-const a2 = await open(base({ thesisId: 4520, asset: "Bitcoin", side: "short", title: "Funding stays negative into the weekly close", openingHolders: 9, threshold: 3, windowH: 24, holdersNow: 8, statement: "Shorts keep paying; the squeeze has not come.", wrongIf: "Price closes the week above the prior high.", holders: holders(9, 1), estimate: { pct: 55, reasons: ["1 of 9 holders closed in the last 24 hours.", "The replay rate for a third within 24 hours is 52% over 33 cases."] }, baseRate: { pct: 52, sample: 33 } }), 20 * 3600)
+const a2 = await open(base({ thesisId: 4520, asset: "Bitcoin", side: "short", title: "Funding stays negative into the weekly close", openingHolders: 9, threshold: 2, windowH: 336, holdersNow: 8, statement: "Shorts keep paying; the squeeze has not come.", wrongIf: "Price closes the week above the prior high.", holders: holders(9, 1), estimate: { pct: 38, reasons: ["1 of 9 holders has closed so far.", "The replay rate for at least 2 within 14 days is 40% over 300 cases."] }, baseRate: { pct: 40, sample: 300 } }), 12 * 86400 + 20 * 3600)
 await call(s1, lastCall, LC.abi, "stake", [a2, false, T(15)])
 
 // 2. Proposed (closes in a few seconds, then the proposer posts the answer hash)
@@ -126,17 +126,20 @@ async function closeAndPropose(id, outcome) {
   await call(proposer, lastCall, LC.abi, "propose", [id, outcome === "yes" ? 1 : outcome === "no" ? 2 : 3, hash, `${process.env.FIXTURE_ORIGIN ?? `http://localhost:${API_PORT}`}/api/markets/${Number(id)}/answer`])
   m.proposal = { outcome, answerHash: hash, answerUri: `/api/markets/${Number(id)}/answer` }
 }
-const b = await open(base({ thesisId: 3901, asset: "Tesla", title: "Deliveries beat the lowered bar", openingHolders: 12, threshold: 4, windowH: 24, holdersNow: 7, statement: "Expectations were cut enough that a normal quarter clears them.", wrongIf: "Deliveries come in below the lowered consensus.", holders: holders(12, 5), estimate: { pct: 47, reasons: ["5 of 12 holders closed in the last 24 hours."] }, baseRate: { pct: 44, sample: 27 } }), 15)
+const b = await open(base({ thesisId: 3901, asset: "Tesla", title: "Deliveries beat the lowered bar", openingHolders: 12, threshold: 2, windowH: 168, holdersNow: 7, statement: "Expectations were cut enough that a normal quarter clears them.", wrongIf: "Deliveries come in below the lowered consensus.", holders: holders(12, 5), estimate: { pct: 47, reasons: ["5 of 12 holders closed in the last 24 hours."] }, baseRate: { pct: 44, sample: 27 } }), 15)
 await call(s2, lastCall, LC.abi, "stake", [b, true, T(40)])
 await call(s3, lastCall, LC.abi, "stake", [b, false, T(30)])
 // 3. Settled through a challenge the fresh read confirmed
-const c = await open(base({ thesisId: 3777, asset: "Solana", title: "Network fees hold above last month", openingHolders: 15, threshold: 5, windowH: 24, holdersNow: 8, statement: "Activity keeps fees up.", wrongIf: "Average daily fees fall below last month's.", holders: holders(15, 7), estimate: { pct: 36, reasons: ["The replay rate is 36% over 40 cases."] }, baseRate: { pct: 36, sample: 40 } }), 15)
+const c = await open(base({ thesisId: 3777, asset: "Solana", title: "Network fees hold above last month", openingHolders: 15, threshold: 3, windowH: 336, holdersNow: 8, statement: "Activity keeps fees up.", wrongIf: "Average daily fees fall below last month's.", holders: holders(15, 7), estimate: { pct: 36, reasons: ["The replay rate is 36% over 40 cases."] }, baseRate: { pct: 36, sample: 40 } }), 15)
 await call(s1, lastCall, LC.abi, "stake", [c, true, T(70)])
 await call(s2, lastCall, LC.abi, "stake", [c, false, T(30)])
 // 4. Refunding through a challenge the fresh read upheld
-const d = await open(base({ thesisId: 3650, asset: "Ether", side: "short", title: "Staking outflows continue", openingHolders: 8, threshold: 2, windowH: 24, holdersNow: 8, statement: "Withdrawals outpace deposits.", wrongIf: "Net deposits turn positive for a week.", holders: holders(8, 0), estimate: { pct: 50, reasons: ["The replay rate is 50% over 22 cases."] }, baseRate: { pct: 50, sample: 22 } }), 15)
+const d = await open(base({ thesisId: 3650, asset: "Ether", side: "short", title: "Staking outflows continue", openingHolders: 8, threshold: 1, windowH: 168, holdersNow: 8, statement: "Withdrawals outpace deposits.", wrongIf: "Net deposits turn positive for a week.", holders: holders(8, 0), estimate: { pct: 50, reasons: ["The replay rate is 50% over 22 cases."] }, baseRate: { pct: 50, sample: 22 } }), 15)
 await call(s3, lastCall, LC.abi, "stake", [d, true, T(20)])
 await call(s1, lastCall, LC.abi, "stake", [d, false, T(20)])
+// 5. Closed, no proposal yet: Release stakes waits for the 7 day timeout
+const e = await open(base({ thesisId: 3302, asset: "Apple", title: "Services margin holds", openingHolders: 10, threshold: 1, windowH: 168, holdersNow: 9, statement: "Services keep growing faster than hardware.", wrongIf: "Services margin falls two quarters in a row.", holders: holders(10, 1), estimate: { pct: 46, reasons: ["1 of 10 holders has closed so far."] }, baseRate: { pct: 47.6, sample: 319 } }), 15)
+await call(s2, lastCall, LC.abi, "stake", [e, true, T(10)])
 
 await closeAndPropose(b, "yes")
 await closeAndPropose(c, "yes")
@@ -165,14 +168,29 @@ const summary = (v) => {
   return rest
 }
 
+const pct = (y, n) => Math.round((1000 * y) / n) / 10
 const replay = {
   generatedAt: new Date().toISOString(),
   window: { days: 90 },
-  rows: [24, 72, 168].flatMap((h, i) => [["1/4", 0.62], ["1/3", 0.5], ["1/2", 0.31]].map(([share, r], j) => {
-    const sample = [12, 33, 61, 27, 40, 22, 18, 9, 51][i * 3 + j]
-    const yes = Math.round(sample * (r - 0.1 + i * 0.1))
-    return { windowHours: h, share, yes, sample, yesPct: Math.round((1000 * yes) / sample) / 10, usable: sample >= 20 }
+  question: "Will at least K of the N holders close their position within W?",
+  rows: [24, 72, 168, 336, 720].flatMap((h, i) => [1, 2, 3].map((k, j) => {
+    const sample = h === 720 && k === 3 ? 12 : [319, 319, 319, 300, 280][i] - j * 7
+    const rate = [0.105, 0.29, 0.476, 0.61, 0.74][i] / (1 + j * 1.4)
+    const yes = Math.round(sample * rate)
+    return { windowHours: h, k, yes, sample, yesPct: pct(yes, sample), usable: sample >= 20 }
   })),
+  shareBased: {
+    question: "Will at least a share (1/4, 1/3, 1/2) of the N holders close within W?",
+    used: false,
+    note: "Published for the record. Not used by the opener or the agent.",
+    rows: [24, 168, 720].flatMap((h, i) => [["1/4", 0.02], ["1/3", 0.01], ["1/2", 0.004]].map(([share, r]) => {
+      const sample = 319
+      const yes = Math.round(sample * r * (1 + i * 3))
+      return { windowHours: h, share, yes, sample, yesPct: pct(yes, sample), usable: true }
+    })),
+  },
+  survivorship: "Holders are counted among today's backers only, so traders who stopped backing before today are not in the history. This can bias the rates.",
+  notes: ["Rows with a sample under 20 are marked usable: false and are never used.", "3 of 15 (K, W) pairs have a usable rate between 30% and 70%."],
 }
 
 createServer(async (req, res) => {
