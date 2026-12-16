@@ -1,9 +1,12 @@
-// Live contract checks against the real Centaur API (about 10 requests).
+// Live contract checks against the real Centaur API (about 13 requests).
 // Run with: npm run test:contract   (needs CENTAUR_API_KEY in server/.env.local)
 import { beforeAll, describe, expect, it } from "vitest";
 import { CentaurClient } from "../../src/centaur/client.js";
 import { loadConfig } from "../../src/config.js";
+import fs from "node:fs";
+import path from "node:path";
 import { countHolders, holdsAt, rebuildIntervals } from "../../src/core/holders.js";
+import { reasonVerdict, thesisEnd } from "../../src/core/reason.js";
 
 const cfg = loadConfig();
 const base = cfg.centaurBaseUrl.replace(/\/$/, "");
@@ -118,5 +121,39 @@ describe.skipIf(!cfg.centaurApiKey)("Centaur contract (live)", () => {
   it("a missing thesis is a 404", async () => {
     const r = await raw("/theses/999999999?backerLimit=50");
     expect(r.status).toBe(404);
+  });
+
+  // Reason markets settle on these fields. Ended thesis ids come from the Reason replay sample.
+  const replay = JSON.parse(fs.readFileSync(path.join(cfg.dataDir, "replay.json"), "utf8"));
+  const examples: Record<string, number[]> = replay.reason?.sample?.examples ?? {};
+
+  it.each([
+    ["invalidated", "yes"],
+    ["expired", "no"],
+  ] as const)("an ended thesis (%s) has status, end.at and end.reason; the verdict reads them", async (reason, verdict) => {
+    const id = examples[reason]?.[0];
+    expect(id, `replay.json reason.sample.examples.${reason} is empty; rerun npm run replay:reason`).toBeTruthy();
+    const r = await raw(`/theses/${id}?backerLimit=50`);
+    expect(r.status).toBe(200);
+    const d = r.body.data;
+    expect(d.thesisId).toBe(id);
+    expect(d.thesis.status).toBe(reason);
+    expect(d.thesis.end).toBeTruthy();
+    expect(isIso(d.thesis.end.at)).toBe(true);
+    expect(d.thesis.end.reason).toBe(reason);
+    expect(typeof d.thesis.firstVoicedAt).toBe("string");
+    expect(typeof d.backers.total).toBe("number");
+    const end = thesisEnd(d.thesis)!;
+    expect(end).toMatchObject({ reason, atIso: new Date(d.thesis.end.at).toISOString() });
+    // Closing a day after the end: proven wrong pays yes, any other end pays no. Closing before the end: no.
+    expect(reasonVerdict(d, id!, end.at! + 86_400_000).outcome).toBe(verdict);
+    expect(reasonVerdict(d, id!, end.at! - 1).outcome).toBe("no");
+  });
+
+  it("/theses?status=invalidated answers 200 with data.theses (the list serves running theses only)", async () => {
+    const r = await raw("/theses?limit=50&status=invalidated");
+    expect(r.status).toBe(200);
+    expect(Array.isArray(r.body.data.theses)).toBe(true);
+    for (const t of r.body.data.theses) expect(t.status).toBe("invalidated");
   });
 });
