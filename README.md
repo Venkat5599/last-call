@@ -158,6 +158,19 @@ The opener runs a few seconds after the API starts and opens up to 3 Backers mar
 
 `make e2e` uses its own ports (8645, 8887) and `.e2e/`, so it runs next to `make dev`. Each step prints PASS, FAIL or SKIP. What each suite covers: [docs/TESTING.md](docs/TESTING.md).
 
+## Run your own verifier
+
+The proposer is one key, and it also answers challenges. You do not have to trust it: `verifier/` checks every proposal with your own Centaur key. It fetches the stored answer, checks its hash against the chain, works out the outcome again from Centaur (Backers: who held at close, rebuilt from events and open positions; Reason: how the thesis ended), and with `--challenge` and your own funded wallet challenges a wrong result inside the window. It is a dry run by default.
+
+```bash
+cd verifier && npm ci && cd ..
+CENTAUR_API_KEY=your-own-key npx tsx verifier/src/cli.ts check \
+  --rpc https://sepolia.base.org --deployment contracts/deployments/84532.json --api https://your-last-call-host
+# keep watching and act: add VERIFIER_PRIVATE_KEY=0x... and use `watch --interval-min 5 --challenge`
+```
+
+It still trusts Centaur's data; it removes trust in our proposer. `./verifier/scripts/demo-local.sh` shows it agreeing with an honest proposal and catching and challenging two wrong ones on a local chain. Details and limits: [docs/VERIFIER.md](docs/VERIFIER.md).
+
 ## Deploy
 
 **Local chain.** `make deploy-local` deploys to anvil on 8545 with a 120 second challenge window and writes `contracts/deployments/31337.json`. `make dev` does this for you.
@@ -186,6 +199,7 @@ make preview                  # builds the dashboard, serves http://localhost:80
 contracts/   Foundry: LastCall.sol, TestToken.sol, tests, deploy script, exported ABIs, deployments/
 server/      Node API and jobs: Centaur client, opener, agent, proposer, responder, replay
 dashboard/   The app (Vite, React), served under /app/
+verifier/    Independent watchtower CLI: re-checks every proposal with your own key, can challenge
 web/         Static landing page
 scripts/     dev.sh, e2e.sh, serve.mjs, deploy-base-sepolia.sh, check-links.sh
 docs/        Build spec, design, settlement rules, risks, operations, testing
@@ -237,6 +251,7 @@ The Centaur key is read only by the server. The server reads the role keys from 
 | [docs/RISKS.md](docs/RISKS.md) | Open questions, known weaknesses and the measured replay result |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Jobs and schedules, Centaur outages, pausing, answering a challenge by hand |
 | [docs/TESTING.md](docs/TESTING.md) | What each test suite covers and how to run it |
+| [docs/VERIFIER.md](docs/VERIFIER.md) | The independent verifier: how to run it, what it can and cannot catch |
 | [contracts/README.md](contracts/README.md) | Contract rules, wallets and deploy details |
 
 ## License
