@@ -277,5 +277,252 @@
     "Share-based K: 2 of 15 pairs in the band. Published for the record, not used.",
     "Holders are counted among today's backers only, so traders who stopped backing before today are not in the history. This can bias the rates."
   ],
-  "requests": 110
+  "requests": 110,
+  "reason": {
+    "generatedAt": "2026-12-16T06:58:13.189Z",
+    "question": "Will this reason be proven wrong within N days?",
+    "used": false,
+    "method": [
+      "Centaur's /theses list returns only running theses (status=invalidated, target_hit, expired and played_out each returned 0 rows), so ended theses are found by reading a seeded random sample of thesis ids from 1 to the highest live id with /theses/{id}.",
+      "A thesis counts when it has at least 6 backers (backers.total) and a firstVoicedAt. It ended when end is set: end.at is when, end.reason is how; \"invalidated\" means proven wrong.",
+      "For W in 7, 14, 30 days, start times step by W from firstVoicedAt while the thesis is still running and the window is fully in the past. A window is yes when the thesis was proven wrong inside it.",
+      "Groups: all theses, and by horizon (structural, swing). The opener uses the row for the thesis horizon."
+    ],
+    "notes": [
+      "Rows with fewer than 20 windows are usable: false and never used. The opener needs a usable row for the thesis horizon with a rate between 30% and 70%.",
+      "All horizons: proven wrong within 7 days 1 of 79 windows (1.3%), 14 days 1 of 38 (2.6%), 30 days 1 of 17 (5.9%).",
+      "For the record, every sampled thesis whatever its backer count (70 theses, not used): proven wrong within 7 days 1 of 584 windows (0.2%), within 30 days 1 of 120 (0.8%).",
+      "No horizon has a usable 7, 14 or 30 day rate between 30% and 70%, so the opener opens no Reason markets. Theses are rarely proven wrong within a month; a market on it would be a near-certain \"no\".",
+      "Survivorship: deleted theses (404) cannot be read, so they are missing; merged ids are skipped. Theses are counted from firstVoicedAt, whatever their status then (emerging and stale included), and only by today's backer count.",
+      "Windows of the same thesis are consecutive, not independent; sample sizes overstate the evidence."
+    ],
+    "sample": {
+      "idRange": {
+        "min": 1,
+        "max": 8906
+      },
+      "idsRead": 150,
+      "found": 70,
+      "notFound": 76,
+      "merged": 4,
+      "used": 70,
+      "usedWith6Backers": 6,
+      "byStatus": {
+        "active": 42,
+        "expired": 17,
+        "invalidated": 1,
+        "stale": 3,
+        "emerging": 7
+      },
+      "byEndReason": {
+        "running": 52,
+        "expired": 17,
+        "invalidated": 1
+      },
+      "byHorizon": {
+        "none": 1,
+        "structural": 3,
+        "swing": 2
+      },
+      "examples": {
+        "expired": [
+          171,
+          704,
+          762
+        ],
+        "invalidated": [
+          1634
+        ]
+      }
+    },
+    "rows": [
+      {
+        "group": "all",
+        "windowDays": 7,
+        "yes": 1,
+        "sample": 79,
+        "theses": 6,
+        "yesPct": 1.3,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "all",
+        "windowDays": 14,
+        "yes": 1,
+        "sample": 38,
+        "theses": 6,
+        "yesPct": 2.6,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "all",
+        "windowDays": 30,
+        "yes": 1,
+        "sample": 17,
+        "theses": 6,
+        "yesPct": 5.9,
+        "usable": false,
+        "inBand": false
+      },
+      {
+        "group": "structural",
+        "windowDays": 7,
+        "yes": 0,
+        "sample": 39,
+        "theses": 3,
+        "yesPct": 0,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "structural",
+        "windowDays": 14,
+        "yes": 0,
+        "sample": 19,
+        "theses": 3,
+        "yesPct": 0,
+        "usable": false,
+        "inBand": false
+      },
+      {
+        "group": "structural",
+        "windowDays": 30,
+        "yes": 0,
+        "sample": 8,
+        "theses": 3,
+        "yesPct": 0,
+        "usable": false,
+        "inBand": false
+      },
+      {
+        "group": "swing",
+        "windowDays": 7,
+        "yes": 1,
+        "sample": 25,
+        "theses": 2,
+        "yesPct": 4,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "swing",
+        "windowDays": 14,
+        "yes": 1,
+        "sample": 12,
+        "theses": 2,
+        "yesPct": 8.3,
+        "usable": false,
+        "inBand": false
+      },
+      {
+        "group": "swing",
+        "windowDays": 30,
+        "yes": 1,
+        "sample": 6,
+        "theses": 2,
+        "yesPct": 16.7,
+        "usable": false,
+        "inBand": false
+      }
+    ],
+    "rowsAnyBackers": [
+      {
+        "group": "all",
+        "windowDays": 7,
+        "yes": 1,
+        "sample": 584,
+        "theses": 69,
+        "yesPct": 0.2,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "all",
+        "windowDays": 14,
+        "yes": 1,
+        "sample": 284,
+        "theses": 64,
+        "yesPct": 0.4,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "all",
+        "windowDays": 30,
+        "yes": 1,
+        "sample": 120,
+        "theses": 57,
+        "yesPct": 0.8,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "structural",
+        "windowDays": 7,
+        "yes": 0,
+        "sample": 301,
+        "theses": 33,
+        "yesPct": 0,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "structural",
+        "windowDays": 14,
+        "yes": 0,
+        "sample": 143,
+        "theses": 31,
+        "yesPct": 0,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "structural",
+        "windowDays": 30,
+        "yes": 0,
+        "sample": 57,
+        "theses": 28,
+        "yesPct": 0,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "swing",
+        "windowDays": 7,
+        "yes": 1,
+        "sample": 173,
+        "theses": 19,
+        "yesPct": 0.6,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "swing",
+        "windowDays": 14,
+        "yes": 1,
+        "sample": 88,
+        "theses": 18,
+        "yesPct": 1.1,
+        "usable": true,
+        "inBand": false
+      },
+      {
+        "group": "swing",
+        "windowDays": 30,
+        "yes": 1,
+        "sample": 40,
+        "theses": 17,
+        "yesPct": 2.5,
+        "usable": true,
+        "inBand": false
+      }
+    ],
+    "choice": {
+      "structural": null,
+      "swing": null
+    },
+    "requests": 225
+  }
 }
