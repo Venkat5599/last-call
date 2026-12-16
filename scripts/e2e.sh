@@ -212,6 +212,37 @@ if [ "$HAVE_THESIS" = 0 ]; then
 fi
 CLOSES_AT="$(market_field 5)"
 
+# ---------------------------------------------------------------- 5b. Reason markets (kind 1)
+# Cheap check, no extra Centaur reads: the opener follows the Reason replay in /api/replay. When no
+# window is usable and in band (today's data), it must open no Reason market and say so in the log.
+if [ "$SERVER_UP" = 1 ]; then
+  RR="$(curl -fsS --max-time 5 "$API/api/replay" 2>/dev/null | python3 -c '
+import json,sys
+r=json.load(sys.stdin).get("reason")
+if not r: print("missing"); sys.exit()
+a=[x for x in r["rows"] if x["group"]=="all"]
+print(("used" if r["used"] else "unused"), "; ".join("%dd %s/%s" % (x["windowDays"], x["yes"], x["sample"]) for x in a))
+' 2>/dev/null || echo missing)"
+  KINDS="$(python3 - "$WORK/data/markets" <<'PY'
+import json,os,sys
+d=sys.argv[1]
+print(sum(1 for f in (os.listdir(d) if os.path.isdir(d) else []) if json.load(open(os.path.join(d,f))).get("kind")=="reason"))
+PY
+)"
+  case "$RR" in
+    missing) fail "reason replay followed" "/api/replay has no reason section" ;;
+    unused*)
+      if [ "$KINDS" = 0 ] && grep -q "no Reason markets" "$WORK/server.log"; then
+        pass "reason replay followed" "no window in band (all theses: ${RR#unused }), opener opened 0 Reason markets"
+      else
+        fail "reason replay followed" "replay unused but $KINDS Reason market(s) opened or no log line"
+      fi ;;
+    used*) pass "reason replay followed" "replay in band (${RR#used }); $KINDS Reason market(s) opened (MAX_OPEN_PER_RUN covers Backers only)" ;;
+  esac
+else
+  skip "reason replay followed" "server not running (see step 3)"
+fi
+
 # ---------------------------------------------------------------- 6. stakes
 stake_ok=1
 for who in "$ALICE" "$BOB"; do
