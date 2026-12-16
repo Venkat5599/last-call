@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-16T05:58:31.736Z",
+  "generatedAt": "2026-12-16T06:02:55.187Z",
   "window": {
     "start": "2026-09-19T00:00:00.000Z",
-    "end": "2026-12-16T05:58:31.736Z",
+    "end": "2026-12-16T06:02:55.187Z",
     "days": 88
   },
   "question": "Will at least K of the N holders close their position within W?",
@@ -18,46 +18,46 @@
     "used": 54,
     "rebuildChecked": 54,
     "rebuildMatched": 54,
-    "anomalies": 113
+    "anomalies": 0
   },
   "rows": [
     {
       "windowHours": 24,
       "k": 1,
-      "yes": 232,
-      "sample": 2241,
-      "yesPct": 10.4,
+      "yes": 238,
+      "sample": 2330,
+      "yesPct": 10.2,
       "usable": true
     },
     {
       "windowHours": 24,
       "k": 2,
-      "yes": 10,
-      "sample": 2241,
-      "yesPct": 0.4,
+      "yes": 11,
+      "sample": 2330,
+      "yesPct": 0.5,
       "usable": true
     },
     {
       "windowHours": 24,
       "k": 3,
       "yes": 1,
-      "sample": 2241,
+      "sample": 2330,
       "yesPct": 0,
       "usable": true
     },
     {
       "windowHours": 72,
       "k": 1,
-      "yes": 195,
-      "sample": 739,
-      "yesPct": 26.4,
+      "yes": 201,
+      "sample": 769,
+      "yesPct": 26.1,
       "usable": true
     },
     {
       "windowHours": 72,
       "k": 2,
-      "yes": 26,
-      "sample": 739,
+      "yes": 27,
+      "sample": 769,
       "yesPct": 3.5,
       "usable": true
     },
@@ -65,80 +65,80 @@
       "windowHours": 72,
       "k": 3,
       "yes": 2,
-      "sample": 739,
+      "sample": 769,
       "yesPct": 0.3,
       "usable": true
     },
     {
       "windowHours": 168,
       "k": 1,
-      "yes": 142,
-      "sample": 304,
-      "yesPct": 46.7,
+      "yes": 147,
+      "sample": 317,
+      "yesPct": 46.4,
       "usable": true
     },
     {
       "windowHours": 168,
       "k": 2,
-      "yes": 53,
-      "sample": 304,
-      "yesPct": 17.4,
+      "yes": 54,
+      "sample": 317,
+      "yesPct": 17,
       "usable": true
     },
     {
       "windowHours": 168,
       "k": 3,
-      "yes": 9,
-      "sample": 304,
-      "yesPct": 3,
+      "yes": 10,
+      "sample": 317,
+      "yesPct": 3.2,
       "usable": true
     },
     {
       "windowHours": 336,
       "k": 1,
-      "yes": 103,
-      "sample": 153,
-      "yesPct": 67.3,
+      "yes": 106,
+      "sample": 159,
+      "yesPct": 66.7,
       "usable": true
     },
     {
       "windowHours": 336,
       "k": 2,
-      "yes": 49,
-      "sample": 153,
-      "yesPct": 32,
+      "yes": 50,
+      "sample": 159,
+      "yesPct": 31.4,
       "usable": true
     },
     {
       "windowHours": 336,
       "k": 3,
-      "yes": 23,
-      "sample": 153,
-      "yesPct": 15,
+      "yes": 24,
+      "sample": 159,
+      "yesPct": 15.1,
       "usable": true
     },
     {
       "windowHours": 720,
       "k": 1,
-      "yes": 43,
-      "sample": 51,
-      "yesPct": 84.3,
+      "yes": 44,
+      "sample": 53,
+      "yesPct": 83,
       "usable": true
     },
     {
       "windowHours": 720,
       "k": 2,
-      "yes": 31,
-      "sample": 51,
-      "yesPct": 60.8,
+      "yes": 34,
+      "sample": 53,
+      "yesPct": 64.2,
       "usable": true
     },
     {
       "windowHours": 720,
       "k": 3,
       "yes": 21,
-      "sample": 51,
-      "yesPct": 41.2,
+      "sample": 53,
+      "yesPct": 39.6,
       "usable": true
     }
   ],
@@ -150,16 +150,16 @@
       {
         "windowHours": 24,
         "share": "1/4",
-        "yes": 3,
-        "sample": 2241,
+        "yes": 2,
+        "sample": 2330,
         "yesPct": 0.1,
         "usable": true
       },
       {
         "windowHours": 24,
         "share": "1/3",
-        "yes": 1,
-        "sample": 2241,
+        "yes": 0,
+        "sample": 2330,
         "yesPct": 0,
         "usable": true
       },
@@ -167,31 +167,31 @@
         "windowHours": 24,
         "share": "1/2",
         "yes": 0,
-        "sample": 2241,
+        "sample": 2330,
         "yesPct": 0,
         "usable": true
       },
       {
         "windowHours": 72,
         "share": "1/4",
-        "yes": 5,
-        "sample": 739,
-        "yesPct": 0.7,
+        "yes": 4,
+        "sample": 769,
+        "yesPct": 0.5,
         "usable": true
       },
       {
         "windowHours": 72,
         "share": "1/3",
-        "yes": 2,
-        "sample": 739,
-        "yesPct": 0.3,
+        "yes": 1,
+        "sample": 769,
+        "yesPct": 0.1,
         "usable": true
       },
       {
         "windowHours": 72,
         "share": "1/2",
         "yes": 0,
-        "sample": 739,
+        "sample": 769,
         "yesPct": 0,
         "usable": true
       },
@@ -199,15 +199,15 @@
         "windowHours": 168,
         "share": "1/4",
         "yes": 16,
-        "sample": 304,
-        "yesPct": 5.3,
+        "sample": 317,
+        "yesPct": 5,
         "usable": true
       },
       {
         "windowHours": 168,
         "share": "1/3",
         "yes": 4,
-        "sample": 304,
+        "sample": 317,
         "yesPct": 1.3,
         "usable": true
       },
@@ -215,7 +215,7 @@
         "windowHours": 168,
         "share": "1/2",
         "yes": 0,
-        "sample": 304,
+        "sample": 317,
         "yesPct": 0,
         "usable": true
       },
@@ -223,48 +223,48 @@
         "windowHours": 336,
         "share": "1/4",
         "yes": 24,
-        "sample": 153,
-        "yesPct": 15.7,
+        "sample": 159,
+        "yesPct": 15.1,
         "usable": true
       },
       {
         "windowHours": 336,
         "share": "1/3",
-        "yes": 13,
-        "sample": 153,
-        "yesPct": 8.5,
+        "yes": 10,
+        "sample": 159,
+        "yesPct": 6.3,
         "usable": true
       },
       {
         "windowHours": 336,
         "share": "1/2",
         "yes": 3,
-        "sample": 153,
-        "yesPct": 2,
+        "sample": 159,
+        "yesPct": 1.9,
         "usable": true
       },
       {
         "windowHours": 720,
         "share": "1/4",
-        "yes": 21,
-        "sample": 51,
-        "yesPct": 41.2,
+        "yes": 23,
+        "sample": 53,
+        "yesPct": 43.4,
         "usable": true
       },
       {
         "windowHours": 720,
         "share": "1/3",
-        "yes": 17,
-        "sample": 51,
-        "yesPct": 33.3,
+        "yes": 16,
+        "sample": 53,
+        "yesPct": 30.2,
         "usable": true
       },
       {
         "windowHours": 720,
         "share": "1/2",
-        "yes": 5,
-        "sample": 51,
-        "yesPct": 9.8,
+        "yes": 3,
+        "sample": 53,
+        "yesPct": 5.7,
         "usable": true
       }
     ]
@@ -273,9 +273,9 @@
   "notes": [
     "Rows with a sample under 20 are marked usable: false and are never used.",
     "5 of 15 fixed (K, W) pairs have a usable rate between 30% and 70%.",
-    "The opener takes the shortest such window: K=1 within 168 hours, yes 46.7% over 304 windows.",
+    "The opener takes the shortest such window: K=1 within 168 hours, yes 46.4% over 317 windows.",
     "Share-based K: 2 of 15 pairs in the band. Published for the record, not used.",
     "Holders are counted among today's backers only, so traders who stopped backing before today are not in the history. This can bias the rates."
   ],
-  "requests": 27
+  "requests": 110
 }
