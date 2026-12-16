@@ -13,6 +13,9 @@ cd "$(dirname "$0")/.."
 host_x='(x|twitter)'
 LINK_RE="https?://((www|mobile)\\.)?${host_x}\\.com/[A-Za-z0-9_]+"
 NAME_RE="two""fer|sub""heeksh"
+# The one allowed X link: the published demo post in README.md. Matched as the exact full URL
+# (a longer path, extra digits or a query string is a different URL and still fails).
+ALLOWED_URL_RE="https://x"'\.com/Archuser__/status/2133265765839343793'
 
 status=0
 
@@ -25,7 +28,9 @@ links="$(grep -rIEn --exclude-dir=node_modules --exclude-dir=.git \
   --exclude-dir=test --exclude-dir=tests --exclude-dir=__tests__ \
   --exclude='*.test.*' --exclude='*.spec.*' \
   "$LINK_RE" $targets 2>/dev/null |
-  grep -v -e '^dashboard/src/lib/api\.ts:' -e '^server/src/core/citations\.ts:' || true)"
+  grep -v -e '^dashboard/src/lib/api\.ts:' -e '^server/src/core/citations\.ts:' |
+  sed -E "s@${ALLOWED_URL_RE}([^A-Za-z0-9_/?#.=&%-]|\$)@\1@g" |
+  grep -E "$LINK_RE" || true)"
 if [ -n "$links" ]; then
   echo "FAIL: links to X in shipped content:"
   printf '%s\n' "$links" | cut -c1-200
