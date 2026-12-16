@@ -27,7 +27,7 @@ OUT="${OUT%/}"
 need node npm vercel
 
 say "building the dashboard (VITE_API_BASE empty: calls /api on the same origin)"
-(cd "$ROOT/dashboard" && VITE_API_BASE= npm run build >/dev/null)
+(cd "$ROOT/dashboard" && VITE_API_BASE='' npm run build >/dev/null)
 [ -f "$ROOT/dashboard/dist/index.html" ] || die "dashboard build produced no index.html"
 
 assemble() {

@@ -57,12 +57,12 @@ TAG="$NAME:$(git -C "$ROOT" rev-parse --short HEAD)-$(date +%Y%m%d%H%M%S)"
 if [ "$BUILD" = 1 ]; then
   CTX="$(mktemp -d)"
   trap 'rm -rf "$CTX"' EXIT
-  FILES="server/package.json server/package-lock.json server/tsconfig.json server/src server/data/replay.json contracts/abi"
+  FILES=(server/package.json server/package-lock.json server/tsconfig.json server/src server/data/replay.json contracts/abi)
   if [ "$SOURCE" = worktree ]; then
-    (cd "$ROOT" && tar cf - $FILES) | tar xf - -C "$CTX"
+    (cd "$ROOT" && tar cf - "${FILES[@]}") | tar xf - -C "$CTX"
   else
     # Committed code only, so half-done local edits never ship.
-    git -C "$ROOT" archive HEAD $FILES | tar xf - -C "$CTX"
+    git -C "$ROOT" archive HEAD "${FILES[@]}" | tar xf - -C "$CTX"
   fi
   cp "$ROOT/server/Dockerfile" "$ROOT/server/docker-entrypoint.sh" "$CTX/server/"
   mkdir -p "$CTX/contracts/deployments"

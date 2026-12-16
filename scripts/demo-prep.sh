@@ -91,7 +91,7 @@ PY
 
 # ------------------------------------------------------------------ 1. dashboard + site
 step "1. dashboard build (VITE_API_BASE empty: same origin) and the site on :$WEB_PORT"
-(cd "$ROOT/dashboard" && VITE_API_BASE= VITE_SITE_URL="$SITE/" npm run build >"$DEMO/build.log" 2>&1) || die "dashboard build failed; see .demo/build.log"
+(cd "$ROOT/dashboard" && VITE_API_BASE='' VITE_SITE_URL="$SITE/" npm run build >"$DEMO/build.log" 2>&1) || die "dashboard build failed; see .demo/build.log"
 launch web "$DEMO/web.log" env PORT="$WEB_PORT" API_URL="$API" node "$ROOT/scripts/serve.mjs"
 wait_http "http://127.0.0.1:$WEB_PORT/" 15 || die "site did not start; see .demo/web.log"
 say "site: $SITE (landing), $SITE/app/ (dashboard), /api proxied to $API"
