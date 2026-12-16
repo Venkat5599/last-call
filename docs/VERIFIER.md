@@ -94,7 +94,7 @@ Only markets in the Proposed state are read, unless `--all`.
 ## Local demo
 
 `./verifier/scripts/demo-local.sh` runs the whole story on a throwaway chain (anvil on 8650, API on
-8799, data in `verifier/.demo/`). It needs the same setup as `make e2e`.
+8799, data in `verifier/.e2e/`). It needs the same setup as `make e2e`.
 
 1. The server opens a real Backers market from live Centaur data, the local clock is moved past
    close, and the server proposes. The verifier agrees.

@@ -4,7 +4,7 @@
 #
 #   ./verifier/scripts/demo-local.sh
 #
-# Own ports (anvil 8650, API 8799) and own data dir (verifier/.demo/), so it does not disturb
+# Own ports (anvil 8650, API 8799) and own data dir (verifier/.e2e/), so it does not disturb
 # `make dev` or `make e2e`. Needs Foundry, Node 22+, python3, contracts/.env + .env.addresses
 # (role keys, used only by deploy.sh; the roles are impersonated on anvil) and
 # server/.env.local with CENTAUR_API_KEY. No key is printed.
@@ -30,7 +30,7 @@ ANVIL_PORT="${DEMO_ANVIL_PORT:-8650}"
 API_PORT="${DEMO_API_PORT:-8799}"
 RPC="http://127.0.0.1:$ANVIL_PORT"
 API="http://127.0.0.1:$API_PORT"
-WORK="$ROOT/verifier/.demo"
+WORK="$ROOT/verifier/.e2e"
 DEPLOY_FILE="$ROOT/contracts/deployments/31337.json"
 VERIFY=(npx --prefix "$ROOT/verifier" tsx "$ROOT/verifier/src/cli.ts")
 # anvil default account 3: a public test wallet, used as the independent watcher
@@ -89,7 +89,7 @@ start_server() { # $1 = proposer interval (min)
   local i=0
   until curl -fsS --max-time 2 "$API/api/health" 2>/dev/null | grep -q '"ok":true'; do
     i=$((i + 1))
-    [ "$i" -lt 120 ] || die "server not healthy; see verifier/.demo/server.log"
+    [ "$i" -lt 120 ] || die "server not healthy; see verifier/.e2e/server.log"
     sleep 0.5
   done
 }
@@ -103,7 +103,7 @@ if [ -f "$DEPLOY_FILE" ]; then
   DEPLOY_BACKUP="$WORK/31337.json.orig"
   cp "$DEPLOY_FILE" "$DEPLOY_BACKUP"
 fi
-RPC_URL="$RPC" FORCE=1 CHALLENGE_WINDOW=900 "$ROOT/contracts/script/deploy.sh" local >"$WORK/deploy.log" 2>&1 || die "deploy failed; see verifier/.demo/deploy.log"
+RPC_URL="$RPC" FORCE=1 CHALLENGE_WINDOW=900 "$ROOT/contracts/script/deploy.sh" local >"$WORK/deploy.log" 2>&1 || die "deploy failed; see verifier/.e2e/deploy.log"
 cp "$DEPLOY_FILE" "$WORK/deployment.json"
 [ -n "$DEPLOY_BACKUP" ] && cp "$DEPLOY_BACKUP" "$DEPLOY_FILE"
 LASTCALL="$(json_get "$WORK/deployment.json" lastCall)"
@@ -117,7 +117,7 @@ start_server 0.05
 i=0
 until [ -f "$WORK/data/markets/0.json" ]; do
   i=$((i + 1))
-  [ "$i" -lt 180 ] || die "server opened no market; see verifier/.demo/server.log"
+  [ "$i" -lt 180 ] || die "server opened no market; see verifier/.e2e/server.log"
   sleep 1
 done
 THESIS="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["thesisId"])' "$WORK/data/markets/0.json")"
@@ -126,7 +126,7 @@ warp_to "$(field 0 5)"
 i=0
 until [ "$(field 0 9)" != 0 ]; do
   i=$((i + 1))
-  [ "$i" -lt 120 ] || die "server did not propose; see verifier/.demo/server.log"
+  [ "$i" -lt 120 ] || die "server did not propose; see verifier/.e2e/server.log"
   sleep 1
 done
 sleep 2 # let the API index the Proposed event
