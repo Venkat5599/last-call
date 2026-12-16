@@ -4,6 +4,21 @@
 
 Test tokens only. No real money at any stage.
 
+[![CI](https://github.com/Venkat5599/last-call/actions/workflows/ci.yml/badge.svg)](https://github.com/Venkat5599/last-call/actions/workflows/ci.yml)
+
+## Judge path (3 steps, about 3 minutes)
+
+1. **Open a live market.** Go to https://last-call-delta-seven.vercel.app/app/ and click any market. Each one was opened by the server from a live Centaur thesis on Base Sepolia. Read the question, the trader's reason, the 19-or-so traders holding it, and the estimate with its reasons (it starts from 46% of 317 past cases).
+2. **See how it settles.** Click **How it settles** in the sidebar: the rules, the contract limits read from the chain, and the replay table with sample sizes.
+3. **Watch a full cycle.** Live markets close on 23 Dec, so the settle step is shown on a local test chain with the clock moved forward 7 days: the [`make e2e` video](#demo-videos) shows open, stake, propose, answer hash match and payout, and `make demo` gives a clickable local copy with a settled market ("Check the answer" shows Match) and a wrong result caught by the verifier.
+
+Want to stake on the live chain? Add Base Sepolia (84532) to your wallet, open **Wallet** in the app and press **Get test tokens**; you need a little Base Sepolia ETH for gas.
+
+## Demo videos
+
+- **Product walkthrough** (2:18): the live markets on Base Sepolia, then a settled market and a caught wrong result on a local copy. Script and how it was made: [docs/DEMO-VIDEO.md](docs/DEMO-VIDEO.md).
+- **`make e2e`** (the full cycle on a local test chain, clock moved forward 7 days): open, stake, propose, answer hash match, payout. What it shows and how to reproduce it: [docs/E2E-VIDEO.md](docs/E2E-VIDEO.md).
+
 ## Live
 
 - **Site:** https://last-call-delta-seven.vercel.app (landing), https://last-call-delta-seven.vercel.app/app/ (dashboard)
@@ -18,17 +33,19 @@ Checked on 16 Dec 2026. "Verified" means a command in this README was run and pa
 
 | Part | Built | Verified | Pending |
 |---|---|---|---|
-| Contracts (`contracts/`) | `LastCall.sol`, `TestToken.sol`, deploy script | `forge test` passes; deployed and exercised on local anvil by `make e2e`. Deployed to Base Sepolia (84532), 2 hour challenge window: LastCall [`0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC`](https://sepolia.basescan.org/address/0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC), TestToken [`0x285EE57A2aB854F19085C1d246240a9F3C81FDbd`](https://sepolia.basescan.org/address/0x285EE57A2aB854F19085C1d246240a9F3C81FDbd). Roles and constants read back on chain; source verified on Sourcify (exact match); `faucet()` and `approve` pass there | No markets opened on Base Sepolia yet (the server's opener does that) |
+| Contracts (`contracts/`) | `LastCall.sol`, `TestToken.sol`, deploy script | `forge test` passes; deployed and exercised on local anvil by `make e2e`. Deployed to Base Sepolia (84532), 2 hour challenge window: LastCall [`0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC`](https://sepolia.basescan.org/address/0xCeA7187C110943EbFf9b84EaFDB4AeD674c688bC), TestToken [`0x285EE57A2aB854F19085C1d246240a9F3C81FDbd`](https://sepolia.basescan.org/address/0x285EE57A2aB854F19085C1d246240a9F3C81FDbd). Roles and constants read back on chain; source verified on Sourcify (exact match); `faucet()` and `approve` pass there | Markets opened on Base Sepolia by the server's opener |
 | Server (`server/`) | Centaur client, HTTP API, opener, estimate agent, proposer, challenge responder, replay | 96 unit tests pass; the 10 live Centaur checks pass with a key; on a local chain the server's own opener opened 3 markets on live theses, and `make e2e` saw the proposer propose from a fresh read and the served answer hash match the chain. Each answer records its chain id, contract, wall-clock `readAt` and the chain head at read time (`readBlock`). The challenge responder upholds a challenge when the stored answer is missing or does not hash to `answerHash`; `eth_getLogs` steps shrink on RPCs that cap the block range | Reason markets: the proposer can settle them, but the opener only opens Backers markets. No webhooks |
 | Replay (`server/data/replay.json`) | 88 days, 54 live theses, fixed K = 1, 2, 3 over 1 to 30 days | Published at `GET /api/replay`. 5 of 15 (K, W) pairs have a usable base rate between 30% and 70%; the opener uses the shortest: at least 1 holder closes within 7 days, 46.4% of 317 past windows | Holders are counted among today's backers only, which can bias the rates. See [docs/RISKS.md](docs/RISKS.md) |
-| Dashboard (`dashboard/`) | Markets, market detail, results, how it settles, wallet | Typecheck, tests and production build pass | Not checked against a public chain yet. QA bugs D-01 to D-08 are being fixed by the dashboard owner |
+| Dashboard (`dashboard/`) | Markets, market detail, results, how it settles, wallet | Typecheck, tests and production build pass | Checked through the public URL on Base Sepolia. QA bugs D-01 to D-08 fixed (see QA.md) |
 | Landing (`web/`) | Static page | Served by `make dev` and `make preview` | |
 | End to end | `scripts/e2e.sh` | 15 passed, 0 failed, 0 skipped: the server's own opener opened a market on a live thesis, and the chain clock was moved forward 7 days on the local chain so it could settle | |
-| Integration QA | [docs/QA.md](docs/QA.md): every API route, server job, contract path, dashboard page and the landing on one local chain | Done. Server, web and root bugs (S-01, S-02, W-01, R-01) fixed and re-tested; contracts had none | Dashboard bugs D-01 to D-08, see the Status section of QA.md |
-| CI | `.github/workflows/ci.yml` | Each job's commands pass locally | Not yet run on GitHub |
+| Integration QA | [docs/QA.md](docs/QA.md): every API route, server job, contract path, dashboard page and the landing on one local chain | Done. Server, web and root bugs (S-01, S-02, W-01, R-01) fixed and re-tested; contracts had none | |
+| CI | `.github/workflows/ci.yml` | Runs on every push to GitHub (badge at the top) | |
 | Hosting | Vercel (landing, dashboard, `/api` rewrite) and a Docker container on a VPS (server and jobs): `scripts/deploy-vercel.sh`, `scripts/deploy-vps.sh` | Through the public URL: landing and `/app/` load, `/api/health` returns `ok: true` on chain 84532, the server's opener opened markets 0, 1 and 2 on Base Sepolia, and market detail renders | No proposal yet: the first markets close on 23 Dec 2026, so "Check the answer" has nothing to show until then |
 
 ## Contents
+- [Judge path](#judge-path-3-steps-about-3-minutes)
+- [Demo videos](#demo-videos)
 - [Live](#live)
 - [The idea](#the-idea)
 - [Two kinds of market](#two-kinds-of-market)
