@@ -23,11 +23,13 @@ The contract ABIs are read from `../contracts/abi/*.json` at build time; `tests/
 | Pools, status, answer hash, your stake, balance, caps, bond, fee | The chain, through a viem public client built from `/api/config` |
 | "Check the answer" | `/api/markets/:id/answer`, hashed with keccak256 in the browser and compared with `markets(id).answerHash` |
 
+A market the server leaves unanswered (no proposal 7 days after close, or a challenge unanswered 7 days after its window) can be released by anyone with "Release stakes" (`expire`); stakers then use Refund, which also expires the market on its own.
+
 Every write is simulated first, so a refusal shows the contract's reason in plain words and costs nothing. Approvals are for the exact amount.
 
 ## Checking it without the server
 
-`e2e/fixture-server.mjs` starts anvil on :8555, deploys the contracts from `contracts/out`, opens four markets and serves a stand-in API on :8788. `e2e/test-wallet.js` is an injected EIP-1193 wallet that relays to that anvil. Both are for local visual checks only and are never imported by `src/`.
+`e2e/fixture-server.mjs` starts anvil on :8555, deploys the contracts from `contracts/out`, opens five markets (open with 7 and 14 day windows, closed waiting on a result, proposed, settled, refunded) and serves a stand-in API on :8788. `e2e/test-wallet.js` is an injected EIP-1193 wallet that relays to that anvil. Both are for local visual checks only and are never imported by `src/`.
 
 ```bash
 node e2e/fixture-server.mjs
