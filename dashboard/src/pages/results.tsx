@@ -83,9 +83,7 @@ export function ShareCard({ m, ref }: { m: MarketView; ref?: React.Ref<HTMLDivEl
     <div ref={ref} data-testid="share-card" className="overflow-hidden rounded-2xl border bg-card">
       <div className="flex items-center justify-between gap-3 border-b px-5 py-3 text-[13px] text-muted-foreground">
         <span className="flex items-center gap-2">
-          <span className="flex size-5 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Mark className="size-3.5" />
-          </span>
+          <Mark className="size-5 shrink-0" />
           <span className="font-heading text-[15px] text-foreground">Last Call</span>
         </span>
         <span className="text-right">

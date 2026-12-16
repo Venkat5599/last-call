@@ -24,12 +24,16 @@ export const NAV: { route: Route; title: string; icon: typeof Wallet }[] = [
   { route: "wallet", title: "Wallet", icon: Wallet },
 ]
 
-/** An L that ends in a dot: the last call before the window shuts. */
+/** The landing's mark (web/favicon.svg): a blue rounded square with a white stopwatch. */
 export function Mark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
-      <path d="M10 8v16h12" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="22" cy="11" r="3" fill="var(--coral)" />
+      <rect width="32" height="32" rx="8" fill="#1d43cc" />
+      <g fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round">
+        <circle cx="16" cy="18" r="9" />
+        <path d="M16 18l3.5-4.5" />
+        <path d="M13 6.5h6" />
+      </g>
     </svg>
   )
 }
@@ -45,9 +49,7 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<a href={SITE_URL} aria-label="Last Call home page" />}>
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Mark className="size-5" />
-              </span>
+              <Mark className="size-8 shrink-0" />
               <span className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="font-heading text-[17px] font-medium tracking-[-0.02em]">Last Call</span>
                 <span className="text-xs text-muted-foreground">{chainId ? `${chainName(chainId)}, test tokens` : "Test tokens only"}</span>
