@@ -297,8 +297,12 @@ if [ "$PROPOSED_BY" = server ]; then
   done
   if [ "$got_answer" = 1 ]; then
     GOT="$(cast keccak "0x$(python3 -c 'import sys; print(open(sys.argv[1],"rb").read().hex())' "$WORK/answer.json")")"
-    ANS_OUT="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("outcome"), "closed", d.get("closed"), "of", len(d.get("holders") or []))' "$WORK/answer.json")"
-    if [ "$(printf '%s' "$GOT" | tr 'A-F' 'a-f')" = "$(printf '%s' "$ANSWER_HASH" | tr 'A-F' 'a-f')" ]; then
+    ANS_OUT="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); b=d.get("readBlock") or {}; print(d.get("outcome"), "closed", d.get("closed"), "of", len(d.get("holders") or []), "| read at block", b.get("number"), b.get("time"))' "$WORK/answer.json")"
+    # S-02: the answer names its chain and contract and the head block at read time.
+    CTX_OK="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); b=d.get("readBlock") or {}; print("ok" if d.get("chainId")==31337 and str(d.get("lastCall","")).lower()==sys.argv[2].lower() and isinstance(b.get("number"),int) and isinstance(b.get("timestamp"),int) else "bad")' "$WORK/answer.json" "$LASTCALL")"
+    if [ "$CTX_OK" != ok ]; then
+      fail "answer keccak256 = chain" "answer lacks chainId 31337, lastCall $LASTCALL or readBlock"
+    elif [ "$(printf '%s' "$GOT" | tr 'A-F' 'a-f')" = "$(printf '%s' "$ANSWER_HASH" | tr 'A-F' 'a-f')" ]; then
       pass "answer keccak256 = chain" "answer: $ANS_OUT"
     else
       fail "answer keccak256 = chain" "served $GOT, chain $ANSWER_HASH"

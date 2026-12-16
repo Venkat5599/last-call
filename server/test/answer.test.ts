@@ -13,6 +13,7 @@ const answer: Answer = {
   chainId: 31337,
   lastCall: "0xaa",
   readAt: "2026-12-16T00:00:00.000Z",
+  readBlock: { number: 1234, timestamp: 1_797_379_200, time: "2026-12-16T00:00:00.000Z" },
   closesAt: "2026-12-15T23:00:00.000Z",
   side: "long",
   assetId: 818,

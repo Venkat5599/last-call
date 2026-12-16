@@ -48,6 +48,8 @@ export interface ChainPort {
   /** Latest block timestamp, unix seconds. */
   now(): Promise<number>;
   latestBlock(): Promise<bigint>;
+  /** Latest block number and timestamp (unix seconds), from one block read. */
+  head(): Promise<{ number: bigint; timestamp: number }>;
   getEvents(fromBlock: bigint, toBlock: bigint): Promise<ChainEvent[]>;
   marketCount(): Promise<number>;
   getMarket(id: number): Promise<MarketOnChain>;
@@ -127,6 +129,10 @@ export class ViemChain implements ChainPort {
   }
   latestBlock() {
     return this.pub.getBlockNumber();
+  }
+  async head() {
+    const b = await this.pub.getBlock();
+    return { number: b.number as bigint, timestamp: Number(b.timestamp) };
   }
 
   async getEvents(fromBlock: bigint, toBlock: bigint): Promise<ChainEvent[]> {

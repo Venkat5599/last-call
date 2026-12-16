@@ -120,6 +120,9 @@ export class FakeChain implements ChainPort {
   async latestBlock() {
     return this.block;
   }
+  async head() {
+    return { number: this.block, timestamp: this.time };
+  }
   async getEvents(from: bigint, to: bigint) {
     return this.log.filter((e) => e.block >= from && e.block <= to);
   }

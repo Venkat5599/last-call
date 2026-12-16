@@ -49,6 +49,7 @@ describe("proposer", () => {
     d.backers.total = d.backers.items.length;
     s.centaur.open = [{ id: 30, direction: "long", openAt: "2026-01-01T00:00:00Z", traderId: 3, assetId: 818 }];
     s.centaur.calls = [];
+    const blockAtRead = Number(s.chain.block);
     expect(await runProposer(s.ctx)).toEqual([0]);
     const call = s.chain.calls.find((c) => c.fn === "propose")!;
     const [id, outcome, hash, uri] = call.args as [number, number, string, string];
@@ -57,6 +58,15 @@ describe("proposer", () => {
     expect(hashBytes(new Uint8Array(bytes))).toBe(hash);
     const answer = JSON.parse(bytes.toString());
     expect(answer).toMatchObject({ kind: "backers", closed: 2, stillHolding: 5, outcome: "no" });
+    // S-02: chain context at read time is part of the hashed bytes, next to the wall-clock readAt.
+    const closesAt = s.chain.markets[0].closesAt;
+    expect(answer).toMatchObject({
+      chainId: 31337,
+      lastCall: s.chain.lastCall,
+      readBlock: { number: blockAtRead, timestamp: closesAt, time: new Date(closesAt * 1000).toISOString() },
+      closesAt: new Date(closesAt * 1000).toISOString(),
+    });
+    expect(Object.keys(answer).slice(0, 8)).toEqual(["kind", "marketId", "chainId", "lastCall", "readAt", "readBlock", "closesAt", "thesisId"]);
     expect(answer.holders.find((h: any) => h.traderId === 3)).toMatchObject({ source: "positions-open", stillHolding: true });
     expect(s.centaur.calls.every((c) => c.fresh)).toBe(true);
   });
@@ -83,6 +93,7 @@ describe("proposer", () => {
     expect(s.chain.markets[0].proposed).toBe(3);
     const answer = JSON.parse(readAnswerBytes(s.dataDir, 0)!.toString());
     expect(answer).toMatchObject({ kind: "unreachable", outcome: "invalid", firstFailureAt: new Date(t0).toISOString() });
+    expect(answer.readBlock).toMatchObject({ timestamp: m.closesAt });
     expect(s.store.getState().failures).toEqual({});
   });
 

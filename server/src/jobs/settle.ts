@@ -1,6 +1,6 @@
 import type { CentaurPort } from "../centaur/client.js";
 import type { Side, ThesisDetail } from "../centaur/types.js";
-import type { AnswerHolder, Answer } from "../core/answer.js";
+import type { AnswerHolder, Answer, ReadBlock } from "../core/answer.js";
 import { holdsAt, rebuildIntervals, type Holder } from "../core/holders.js";
 import { backersOutcome, reasonOutcome } from "../core/outcome.js";
 import type { MarketOnChain } from "../chain/viem.js";
@@ -31,9 +31,12 @@ export async function holdersNow(
   });
 }
 
-type Base = { marketId: number; chainId: number; lastCall: string; readAt: string; closesAt: string };
+type Base = { marketId: number; chainId: number; lastCall: string; readAt: string; readBlock: ReadBlock; closesAt: string };
 
-/** Build the answer from a fresh Centaur read. Throws CentaurError when Centaur cannot be read. */
+/**
+ * Build the answer from a fresh Centaur read. Throws CentaurError when Centaur cannot be read.
+ * `readBlock` is the chain head taken just before the read (see proposeMarket).
+ */
 export async function buildAnswer(
   centaur: CentaurPort,
   m: MarketOnChain,
@@ -41,7 +44,14 @@ export async function buildAnswer(
   base: Omit<Base, "marketId" | "readAt" | "closesAt">,
 ): Promise<Answer> {
   const d = await centaur.getThesis(m.thesisId, { fresh: true });
-  const b: Base = { ...base, marketId: m.id, readAt: new Date().toISOString(), closesAt: new Date(m.closesAt * 1000).toISOString() };
+  const b: Base = {
+    marketId: m.id,
+    chainId: base.chainId,
+    lastCall: base.lastCall,
+    readAt: new Date().toISOString(),
+    readBlock: base.readBlock,
+    closesAt: new Date(m.closesAt * 1000).toISOString(),
+  };
   if (m.kind === 1) {
     const outcome = reasonOutcome(d, m.thesisId, m.closesAt * 1000);
     return {

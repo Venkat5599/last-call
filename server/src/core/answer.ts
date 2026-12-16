@@ -13,6 +13,17 @@ export type AnswerHolder = {
   stillHolding: boolean;
 };
 
+/**
+ * The chain head when Centaur was read: block number and block timestamp (unix seconds and ISO).
+ * `readAt` is the server's wall clock; on a time-warped local chain the two differ, and the market
+ * rules (closesAt, windows) follow the chain, so the answer records both.
+ */
+export type ReadBlock = { number: number; timestamp: number; time: string };
+
+export function readBlockOf(head: { number: bigint; timestamp: number }): ReadBlock {
+  return { number: Number(head.number), timestamp: head.timestamp, time: new Date(head.timestamp * 1000).toISOString() };
+}
+
 export type Answer =
   | {
       kind: "backers";
@@ -21,6 +32,7 @@ export type Answer =
       chainId: number;
       lastCall: string;
       readAt: string;
+      readBlock: ReadBlock;
       closesAt: string;
       side: "long" | "short";
       assetId: number | null;
@@ -39,6 +51,7 @@ export type Answer =
       chainId: number;
       lastCall: string;
       readAt: string;
+      readBlock: ReadBlock;
       closesAt: string;
       thesis: { id: number; status: string; end: unknown } | null;
       mergedInto: number | null;
@@ -52,6 +65,7 @@ export type Answer =
       chainId: number;
       lastCall: string;
       readAt: string;
+      readBlock: ReadBlock;
       closesAt: string;
       firstFailureAt: string;
       lastError: string;

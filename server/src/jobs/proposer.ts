@@ -1,5 +1,5 @@
 import type { Hex } from "viem";
-import { storeAnswer, type Answer } from "../core/answer.js";
+import { readBlockOf, storeAnswer, type Answer } from "../core/answer.js";
 import { OUTCOME, RESOLVE_TIMEOUT_SEC } from "../chain/abi.js";
 import type { MarketOnChain } from "../chain/viem.js";
 import { buildAnswer, recomputeAtClose } from "./settle.js";
@@ -33,7 +33,8 @@ export function answerUri(ctx: Ctx, id: number) {
 /** Propose one market. Centaur failures retry (next run) for up to 1 hour, then propose Invalid. */
 export async function proposeMarket(ctx: Ctx, m: MarketOnChain, now = Date.now()): Promise<{ outcome: string; hash: Hex } | null> {
   const key = failKey(ctx, "propose", m.id);
-  const base = { chainId: ctx.chain.chainId, lastCall: ctx.chain.lastCall };
+  // Chain context at read time: which chain and contract, and the head block (number and timestamp).
+  const base = { chainId: ctx.chain.chainId, lastCall: ctx.chain.lastCall, readBlock: readBlockOf(await ctx.chain.head()) };
   let answer: Answer;
   try {
     answer = await buildAnswer(ctx.centaur, m, ctx.store.getMeta(m.id), base);
@@ -48,8 +49,10 @@ export async function proposeMarket(ctx: Ctx, m: MarketOnChain, now = Date.now()
       kind: "unreachable",
       marketId: m.id,
       thesisId: m.thesisId,
-      ...base,
+      chainId: base.chainId,
+      lastCall: base.lastCall,
       readAt: new Date(now).toISOString(),
+      readBlock: base.readBlock,
       closesAt: new Date(m.closesAt * 1000).toISOString(),
       firstFailureAt: f.since,
       lastError: msg.replace(/x-api-key\S*/gi, ""),
