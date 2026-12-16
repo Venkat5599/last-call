@@ -1,17 +1,18 @@
 # Settlement rules
 
-> Status: these are the original rules. The code follows [BUILD.md](BUILD.md), which differs in two places: the Backers question is "at least K of the N opening holders close within W hours", with K and W chosen from the replay, and there are no webhooks yet (Reason markets are checked on the proposer's schedule). The proposal, challenge and payout rules below are built. Proposal and payout are checked end to end on a local chain; challenges are covered by the contract and server tests. See [TESTING.md](TESTING.md).
+> Status: the proposal, challenge and payout rules below are built. There are no webhooks yet (Reason markets are checked on the proposer's schedule). Proposal and payout are checked end to end on a local chain; challenges are covered by the contract and server tests. See [TESTING.md](TESTING.md) and [BUILD.md](BUILD.md).
 
 Every rule is fixed when the market opens, before the first stake.
 
 ## Backers markets
 
-The question: "Will at least half of this call's backers stop holding a position on its side before the window ends?"
+The question: "Will at least K of the N holders close their position within W?" K is a fixed small number (1, 2 or 3), not a share of N.
 
-- **At open:** the market service reads the thesis with `backerLimit=50` and records how many backers hold a position on the thesis's side. Markets only open when `backers.total` fits in that page, and only when at least 6 backers hold.
-- **At close:** the same read again. A backer counts as "dropped out" if they no longer hold on that side.
-- **Pays:** "dropped out" wins if at least half of the opening holders dropped out; otherwise "stayed" wins.
-- **Window:** 24 hours by default.
+- **At open:** the market service reads the thesis with `backerLimit=50` and records which backers hold a position on the thesis's side (N, by trader id). Markets only open when `backers.total` fits in that page, and only when N is at least 6.
+- **K and W:** taken from the replay of the last 88 days. Only rows with at least 20 past windows and a past "yes" rate between 30% and 70% are used, with 1 <= K <= N - 1; the shortest window wins. Today that is K = 1 within 7 days (46.4% of 317 past windows). Other rows in the band are 14 and 30 days, so a Backers market runs about a week, at most 30 days.
+- **At close:** the same holders are checked again. A holder counts as closed if they no longer hold on that side.
+- **Pays:** "yes" wins if at least K of the opening holders closed; otherwise "no" wins.
+- **Caveat:** the replay counts only traders who still back the call today, so its rates can be biased.
 
 ## Reason markets
 
@@ -43,5 +44,6 @@ Parimutuel: the losing side's stakes, minus a fixed fee that funds challenge rew
 - **Webhook never arrives:** the settlement service also checks ended theses on a schedule; after 7 days with no verdict, the market refunds.
 - **Thesis deleted or merged:** refund.
 - **Centaur unreachable at close:** retry for 1 hour; then refund. A result is never proposed from a cached or stale answer.
+- **No proposal within 7 days of close, or a challenge unanswered for 7 days:** the contract refuses a late proposal or answer, anyone can call `expire`, and every stake is refunded. The market shows "invalid".
 - **Reason reopened after settling:** the settled result stands; the reopen is shown on the market page.
 - **Pause pressed:** open markets refund; settled markets are unaffected.

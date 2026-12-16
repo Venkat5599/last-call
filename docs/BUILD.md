@@ -30,10 +30,11 @@ No links to X (x.com or twitter.com) anywhere: not in the UI, docs, or API outpu
 
 ### Backers market (kind 0), the main product
 
-Question: "Will at least K of this thesis's N holders close their position within W hours?"
+Question: "Will at least K of the N holders close their position within W?" K is a fixed number (1, 2 or 3), not a share of N. The question text gives W in days from 48 hours up ("within 7 days"), in hours below that.
 
 - Opens only when `backers.total <= 50` (one full page, exact count) and N >= 6.
-- K and W are set at open from the replay (below) so the historical "yes" rate for markets like it is between 30% and 70%. If no (K, W) pair does that, the thesis gets no market.
+- K and W are set at open from the replay's fixed-K table (below). The opener takes the usable rows (sample >= 20) with a "yes" rate between 30% and 70% and 1 <= K <= N - 1, and picks the shortest window; a tie goes to the rate closest to 50%, then the smaller K. If no row qualifies, the thesis gets no market.
+- Measured today (replay of 16 Dec 2026): K = 1 within 168 hours (7 days), 46.4% of 317 past windows. Longer rows in the band: K = 1 or 2 within 14 days, K = 2 or 3 within 30 days. Backers markets therefore run about a week, and up to 30 days if the shorter rows drop out of the band.
 - At close: re-read the thesis; count how many of the opening holders (by traderId) no longer hold on the thesis side. YES if that count >= K.
 
 ### Reason market (kind 1)
@@ -45,7 +46,23 @@ Question: "Will this reason be proven wrong before <closesAt>?"
 ## Replay (published, good or bad)
 
 `server/src/replay.ts`, output `server/data/replay.json`, served at `GET /api/replay`.
-For live theses with <= 50 backers, rebuild each holder's open/close history over the last 90 days from `/events` and `/positions/open`. For each candidate (K, W) with W in {24, 72, 168} hours and K as a share of N in {1/4, 1/3, 1/2}: how often did at least K of the holders at a start time close within W? Output the table with sample sizes. The opener uses it to pick (K, W). The estimate agent uses the same base rate as its starting point. Never invent a rate; if the sample is under 20, say so and do not use it.
+For live theses with <= 50 backers, rebuild each holder's open/close history over the last 90 days from `/events` and `/positions/open`. Windows W: 24, 72, 168, 336 and 720 hours (1, 3, 7, 14 and 30 days). Start times step by W, so windows of one thesis do not overlap; starts with fewer than 6 holders are skipped.
+
+- **Main table (used):** fixed K in {1, 2, 3}. How often did at least K of the holders at a start time close within W? The opener picks (K, W) from it and the estimate agent starts from that row's rate.
+- **Secondary table `shareBased` (not used):** K as a share of N in {1/4, 1/3, 1/2}. Kept for the record: no usable row is in the 30-70% band below 30 days (half of holders leaving within 24 hours: 0 of 2,330 windows).
+- **Survivorship:** holders are counted among today's backers only; traders who stopped backing before today are missing. The note is in `replay.json` (`survivorship`) and `GET /api/replay`.
+
+Never invent a rate; if the sample is under 20, say so and do not use it.
+
+| W | K = 1 | K = 2 | K = 3 | sample |
+|---|---|---|---|---|
+| 24 h | 10.2% | 0.5% | 0% | 2,330 |
+| 72 h (3 days) | 26.1% | 3.5% | 0.3% | 769 |
+| 168 h (7 days) | **46.4%** | 17.0% | 3.2% | 317 |
+| 336 h (14 days) | 66.7% | 31.4% | 15.1% | 159 |
+| 720 h (30 days) | 83.0% | 64.2% | 39.6% | 53 |
+
+Bold: the row the opener uses today. Source: `server/data/replay.json`, generated 16 Dec 2026 from fresh reads (110 requests), 54 theses, 88 days (19 Sep to 16 Dec 2026), holdings rebuild matched 54 of 54, 0 anomalies.
 
 ## Contract: `LastCall.sol`
 
@@ -118,7 +135,7 @@ type MarketView = {
   id: number; thesisId: number; kind: "backers" | "reason";
   asset: string;                 // resolved name, e.g. "NVIDIA"
   title: string; side: "long" | "short";
-  question: string;              // plain sentence, e.g. "Will at least 6 of 18 holders close within 72 hours?"
+  question: string;              // plain sentence, e.g. "Will at least 1 of the 19 holders close their position within 7 days?"
   openingHolders: number; threshold: number; closesAt: string;   // ISO
   holdersNow: number | null;     // live count of opening holders still holding (Backers), null if unknown
   estimate: { pct: number; reasons: string[] } | null;
@@ -142,17 +159,20 @@ Additions pinned by the built server (nothing above was renamed):
 type Candidate = {                 // GET /api/candidates
   thesisId: number; title: string; asset: string; side: "long" | "short";
   backers: number; holders: number;               // backers.total and N
-  k: number; windowHours: number; share: "1/4" | "1/3" | "1/2";
+  k: number; windowHours: number;                 // fixed K from the replay's main table
   baseRate: { pct: number; sample: number };
 };
 type ReplayFile = {                // GET /api/replay
   generatedAt: string; window: { start: string; end: string; days: number };
+  question: string;                // "Will at least K of the N holders close their position within W?"
   method: string[]; notes: string[]; requests: number;
   theses: { considered: number; used: number; rebuildChecked: number; rebuildMatched: number; anomalies: number };
-  rows: { windowHours: 24 | 72 | 168; share: "1/4" | "1/3" | "1/2"; yes: number; sample: number;
+  rows: { windowHours: 24 | 72 | 168 | 336 | 720; k: 1 | 2 | 3; yes: number; sample: number;
           yesPct: number | null;   // published even when unusable; null only when sample is 0
           usable: boolean }[];     // sample >= 20; unusable rows are never used
-  alternatives: { question: string; rows: { windowHours: number; k: string; yes: number; sample: number; yesPct: number | null; usable: boolean }[] }; // fixed K, never used by the opener
+  shareBased: { question: string; used: false; note: string;
+                rows: { windowHours: number; share: "1/4" | "1/3" | "1/2"; yes: number; sample: number; yesPct: number | null; usable: boolean }[] };
+  survivorship: string;            // holders are counted among today's backers only
 };
 ```
 
@@ -165,10 +185,11 @@ type ReplayFile = {                // GET /api/replay
 
 ## Server jobs
 
-- **Opener** (every 30 min): pick up to 3 eligible theses with no open market, compute (K, W) from the replay, call `openMarket`, then the agent posts an estimate.
-- **Estimate agent:** starts from the replay base rate for (K, W); adjusts with plain rules (holders who closed in the last 24 h, opposing thesis backer count, thesis importance trend). Writes up to 3 short sentences naming the inputs. Posts `bps` and `keccak256(reasons)`. No model decides outcomes; a language model may only reword the sentences, and every number in the reworded text must appear in the inputs.
-- **Proposer** (every 5 min): for markets past `closesAt`, read Centaur fresh, build the answer JSON (thesis id, read time, holders list with each holding, computed outcome), store it under `server/data/answers/<id>.json`, call `propose` with its keccak256. If Centaur is unreachable, retry for 1 hour, then propose `Invalid`. Never propose from a cached answer.
-- **Challenge responder:** on `Challenged`, re-read Centaur, recompute; call `resolveChallenge(id, sameOutcome)`.
+- **Opener** (every 30 min, and once a few seconds after start): pick up to 3 eligible theses with no open market, choose (K, W) from the replay's fixed-K table, call `openMarket` with `closesAt = now + W`, then the agent posts an estimate.
+- **Estimate agent:** starts from the replay base rate of the chosen (K, W) row; adjusts with plain rules (holders who closed in the last 24 h, opposing thesis backer count, thesis importance trend). Writes up to 3 short sentences naming the inputs. Posts `bps` and `keccak256(reasons)`. No model decides outcomes; a language model may only reword the sentences, and every number in the reworded text must appear in the inputs.
+- **Proposer** (every 5 min): for markets past `closesAt`, read Centaur fresh, build the answer JSON (thesis id, read time, holders list with each holding, computed outcome), store it under `server/data/answers/<id>.json`, call `propose` with its keccak256. If Centaur is unreachable, retry for 1 hour, then propose `Invalid`. Never propose from a cached answer. From `closesAt + RESOLVE_TIMEOUT` (7 days) `propose` reverts `TooLate`; the proposer stops retrying, logs once, and leaves the market to `expire()`.
+- **Challenge responder:** on `Challenged`, re-read Centaur, recompute; call `resolveChallenge(id, sameOutcome)`. It stops at `challengeEndsAt + RESOLVE_TIMEOUT` for the same reason.
+- The event index records `Expired`; an expired market shows outcome `"invalid"`.
 - State lives on chain plus `server/data/`. The server rebuilds its view from contract events on start.
 
 ## Dashboard pages
